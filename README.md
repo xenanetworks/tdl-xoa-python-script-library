@@ -38,7 +38,7 @@ python quick_start.py
 [xoa_common](xoa_common) holds the code the examples share:
 
 * `connect()`: connect to a tester; the session ends when the `async with` block exits
-* `reserved_ports()`: obtain, reserve and reset ports; they are released when the block exits, even on error
+* `reserved_ports()`: obtain, reserve and reset ports. On exit it releases the ports it reserved, even if an error happens during the block or while reserving. Ports you had already reserved are left reserved.
 * `setup_logging()`: console and file logging
 
 The examples find `xoa_common` by walking up from their own location, so you can run them from a clone with `python <script>.py`. Nothing extra needs to be installed. If you copy a single example elsewhere, copy the `xoa_common` folder next to it.
@@ -120,6 +120,7 @@ Lint, format and the example checks run in CI ([.github/workflows/lint.yml](.git
 pip install ruff==0.17.8 tdl-xoa-driver==1.13.0
 ruff check . && ruff format --check .
 python tools/check_examples.py   # offline check that examples use APIs that exist in the installed driver
+python -m unittest discover -s tests   # offline tests for xoa_common
 ```
 
 New examples should follow the existing layout: a `# CONFIGURATION` block, `main()` guarded by `if __name__ == "__main__":`, the `xoa_common` helpers, `requirements.txt` and `README.md`.
