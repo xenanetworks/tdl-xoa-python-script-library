@@ -38,24 +38,19 @@ async def gratuitous_arp(chassis: str, username: str, port_str: str, fps: int, d
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access the module on the tester
         _mid = int(port_str.split("/")[0])
         module = tester.modules.obtain(_mid)
 
         if isinstance(module, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         # Forcibly reserve the TX port and reset it. It is released when the block exits.
         async with reserved_ports(tester, [port_str]) as (port,):
-
             await asyncio.sleep(5)
 
             # Configure the port with minimal necessary settings after reset
-            await utils.apply(
-                port.comment.set(comment="gratuitous arp sim port"),
-                port.tx_config.enable.set_on()
-            )
+            await utils.apply(port.comment.set(comment="gratuitous arp sim port"), port.tx_config.enable.set_on())
             # Create a stream on the port
             stream = await port.streams.create()
 
@@ -68,21 +63,20 @@ async def gratuitous_arp(chassis: str, username: str, port_str: str, fps: int, d
                 # Stream fps rate
                 stream.rate.pps.set(stream_rate_pps=fps),
                 # Stream header structure
-                stream.packet.header.protocol.set(segments=[
-                    enums.ProtocolOption.ETHERNET,
-                    enums.ProtocolOption.ARP,
-                    ]),
+                stream.packet.header.protocol.set(
+                    segments=[
+                        enums.ProtocolOption.ETHERNET,
+                        enums.ProtocolOption.ARP,
+                    ]
+                ),
                 # Stream packet size
                 stream.packet.length.set(length_type=enums.LengthType.FIXED, min_val=68, max_val=68),
                 # Stream payload
-                stream.payload.content.set(
-                    payload_type=enums.PayloadType.PATTERN,
-                    hex_data=Hex("0000")
-                    ),
+                stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("0000")),
                 # Stream test ID. (set to -1 to disable)
-                stream.tpld_id.set(test_payload_identifier = 0),
+                stream.tpld_id.set(test_payload_identifier=0),
                 # Set FCS checksum on
-                stream.insert_packets_checksum.set_on()
+                stream.insert_packets_checksum.set_on(),
             )
             # Configure the stream header value
             eth = headers.Ethernet()
@@ -95,7 +89,7 @@ async def gratuitous_arp(chassis: str, username: str, port_str: str, fps: int, d
             arp.sender_ip = "1.1.1.2"
             arp.target_mac = eth.dst_mac
             arp.target_ip = "1.1.1.3"
-            await stream.packet.header.data.set(hex_data=Hex(str(eth)+str(arp)))
+            await stream.packet.header.data.set(hex_data=Hex(str(eth) + str(arp)))
 
             # Start traffic on the port for the configured duration
             await port.traffic.state.set_start()

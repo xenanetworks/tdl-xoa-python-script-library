@@ -32,7 +32,6 @@ LOG_FILE = "sync_detection.log"
 
 
 class PushNotification:
-
     def __init__(self, chassis: str, username: str, port_str: str, csv_filename: str) -> None:
         self.previous_time = time.time()
         self.chassis = chassis
@@ -45,11 +44,11 @@ class PushNotification:
         port_id_str = f"{port.kind.module_id}-{port.kind.port_id}"
         sync_status_str = v.sync_status.name
         current_time = time.time()
-        event_time_str = '{:.9f}'.format(current_time)
-        delta_time_str = '{:.9f}'.format(current_time-self.previous_time)
+        event_time_str = "{:.9f}".format(current_time)
+        delta_time_str = "{:.9f}".format(current_time - self.previous_time)
         self.previous_time = current_time
         logging.info(f"{port_id_str}, {sync_status_str}, {event_time_str}, {delta_time_str}")
-        with open(self.csv_filename, 'a', newline='') as file:
+        with open(self.csv_filename, "a", newline="") as file:
             writer = csv.writer(file)
             dat = [port_id_str, sync_status_str, event_time_str, delta_time_str]
             writer.writerow(dat)
@@ -66,7 +65,7 @@ class PushNotification:
             port = module.ports.obtain(_pid)
 
             field = ["port", "status", "timestamp (sec)", "delta"]
-            with open(self.csv_filename, 'w', newline='') as file:
+            with open(self.csv_filename, "w", newline="") as file:
                 writer = csv.writer(file)
                 writer.writerow(field)
 

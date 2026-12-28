@@ -34,7 +34,9 @@ TESTCASE_PATH = "test.xpc"
 TRAFFIC_DURATION = 10  # seconds
 
 
-async def config_io_example(chassis: str, username: str, port_str1: str, port_str2: str, testcase_path: str, duration: int) -> None:
+async def config_io_example(
+    chassis: str, username: str, port_str1: str, port_str2: str, testcase_path: str, duration: int
+) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
@@ -60,14 +62,14 @@ async def config_io_example(chassis: str, username: str, port_str1: str, port_st
         # config and are intentionally left reserved at the end.
         await mgmt.release_modules(modules=[module_obj1, module_obj2], should_release_ports=True)
         await mgmt.reserve_ports(ports=[port_obj1, port_obj2], reset=False)
-        
+
         await asyncio.sleep(5)
 
         # -- Load Test Case Config Example --
         # logging.info(f"Load test case config from {testcase_path}")
         # path = os.path.join(os.path.dirname(__file__), f"{testcase_path}")
         # await config_io.load_testbed_config(tester=tester, path=path)
-        
+
         # -- Load Port Config Example --
         logging.info(f"Load port config from {testcase_path}")
         path = os.path.join(os.path.dirname(__file__), f"{testcase_path}")

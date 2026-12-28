@@ -43,11 +43,11 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
     async with connect(chassis, username) as tester:
         module_objs = await mgmt.obtain_modules_by_ids(tester=tester, module_ids=[port_str1.split("/")[0]])
         module_obj = module_objs[0]
-        
+
         if not isinstance(module_obj, modules.GenericL23Module):
             print("This quick start example only supports L23 modules.")
             return
-        
+
         # Configure module to QSFP-DD 800G with 8x100G ports
         # await mgmt.set_module_config(module=module_obj, media=enums.MediaConfigurationType.QSFPDD800, port_count=8, port_speed=100_000, force=True)
 
@@ -76,7 +76,8 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
                     ipv4_address=ipaddress.IPv4Address("10.10.10.10"),
                     subnet_mask=ipaddress.IPv4Address("255.255.255.0"),
                     gateway=ipaddress.IPv4Address("10.10.10.1"),
-                    wild=ipaddress.IPv4Address("0.0.0.0")),
+                    wild=ipaddress.IPv4Address("0.0.0.0"),
+                ),
                 # for more port configuration, please go to https://docs.xenanetworks.com/projects/xoa-python-api
             )
 
@@ -101,7 +102,7 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
             ip.proto = headers.IPProtocol.NONE
             ip.src = "10.10.10.10"
             ip.dst = "11.11.11.11"
-            ip.total_length = 1000 - int(len(str(eth))/2) - int(len(str(vlan))/2) - 4
+            ip.total_length = 1000 - int(len(str(eth)) / 2) - int(len(str(vlan)) / 2) - 4
 
             # Simple batch configure the stream on the TX port
             await utils.apply(
@@ -111,11 +112,10 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
                 my_stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("DEAD")),
                 my_stream.rate.pps.set(stream_rate_pps=100_000),
                 my_stream.packet.length.set(length_type=enums.LengthType.FIXED, min_val=1000, max_val=1000),
-                my_stream.packet.header.protocol.set(segments=[
-                    enums.ProtocolOption.ETHERNET,
-                    enums.ProtocolOption.VLAN,
-                    enums.ProtocolOption.IP]),
-                my_stream.packet.header.data.set(hex_data=Hex(str(eth)+str(vlan)+str(ip)))
+                my_stream.packet.header.protocol.set(
+                    segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN, enums.ProtocolOption.IP]
+                ),
+                my_stream.packet.header.data.set(hex_data=Hex(str(eth) + str(vlan) + str(ip))),
                 # for more stream configuration, please go to https://docs.xenanetworks.com/projects/xoa-python-api
             )
 
@@ -128,9 +128,9 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
                 tx_port.statistics.tx.clear.set(),
                 tx_port.statistics.rx.clear.set(),
                 rx_port.statistics.tx.clear.set(),
-                rx_port.statistics.rx.clear.set()
+                rx_port.statistics.rx.clear.set(),
             )
-        
+
             # Start traffic on the TX port
             await tx_port.traffic.state.set_start()
 
@@ -151,15 +151,16 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
             tx_total, tx_stream = await utils.apply(
                 # port level statistics
                 tx_port.statistics.tx.total.get(),
-
                 # stream level statistics
                 # let the resource manager tell you the stream index so you don't have to remember it
-                tx_port.statistics.tx.obtain_from_stream(my_stream).get()
+                tx_port.statistics.tx.obtain_from_stream(my_stream).get(),
             )
             logging.info(f"Total TX byte count since cleared: {tx_total.byte_count_since_cleared}")
             logging.info(f"Total TX packet count since cleared: {tx_total.packet_count_since_cleared}")
             logging.info(f"Stream {my_stream.idx} TX byte count since cleared: {tx_stream.byte_count_since_cleared}")
-            logging.info(f"Stream {my_stream.idx} TX packet count since cleared: {tx_stream.packet_count_since_cleared}")
+            logging.info(
+                f"Stream {my_stream.idx} TX packet count since cleared: {tx_stream.packet_count_since_cleared}"
+            )
 
             # if you have forgot what TPLD ID assigned to a stream, you can query it
             resp = await my_stream.tpld_id.get()
@@ -176,18 +177,14 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
             rx_total, rx_traffic, rx_latency, rx_jitter, rx_error = await utils.apply(
                 # port level statistics
                 rx_port.statistics.rx.total.get(),
-
                 # tpld level traffic stats
                 rx_stats_obj.traffic.get(),
-
                 # tpld level latency stats
                 rx_stats_obj.latency.get(),
-
                 # tpld level jitter stats
                 rx_stats_obj.jitter.get(),
-
                 # tpld level error stats
-                rx_stats_obj.errors.get()
+                rx_stats_obj.errors.get(),
             )
 
             logging.info(f"Total RX byte count since cleared: {rx_total.byte_count_since_cleared}")
@@ -204,16 +201,15 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
             logging.info(f"TPLD {tpld_id} RX Misordered: {rx_error.misorder_by_seq}")
             logging.info(f"TPLD {tpld_id} RX Payload Errors: {rx_error.payload_err_packets}")
 
-
             # Stream errors of TPLD 0
             rx_stats_obj = rx_port.statistics.rx.access_tpld(0)
             errors = await rx_stats_obj.errors.get()
             lost_packet = errors.packet_loss_by_seq
-            logging.info(lost_packet) # This is called Lost Packets on the UI
+            logging.info(lost_packet)  # This is called Lost Packets on the UI
             misordered_pkts = errors.misorder_by_seq
-            logging.info(misordered_pkts) # This is called Misordered on the UI
+            logging.info(misordered_pkts)  # This is called Misordered on the UI
             payload_errors = errors.payload_err_packets
-            logging.info(payload_errors) # This is called Payload Errors on the UI
+            logging.info(payload_errors)  # This is called Payload Errors on the UI
 
 
 async def main() -> None:

@@ -1,5 +1,6 @@
 from xoa_driver import ports
 
+
 async def established_tcp_total(port: ports.PortL47) -> int:
     cg = port.connection_groups.obtain(0)
     rate = await cg.tcp.counters.state.total.get()

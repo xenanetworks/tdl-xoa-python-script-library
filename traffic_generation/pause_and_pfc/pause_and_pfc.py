@@ -61,10 +61,10 @@ from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
 CHASSIS_IP = "10.165.136.70"
 USERNAME = "pause_pfc"
 PORT = "2/0"
-PRIO = 7                # Class 7, valid when USE_PFC is True
-QUANTA = 65535          # Valid range: 0~65535
-TARGET_FRACTION = 0.4   # Suppress the incoming traffic to 40% of the port speed
-USE_PFC = False         # True to use PFC, False to use PAUSE
+PRIO = 7  # Class 7, valid when USE_PFC is True
+QUANTA = 65535  # Valid range: 0~65535
+TARGET_FRACTION = 0.4  # Suppress the incoming traffic to 40% of the port speed
+USE_PFC = False  # True to use PFC, False to use PAUSE
 PFC_LOG_FILE = "pfc.log"
 PAUSE_LOG_FILE = "pause.log"
 
@@ -74,7 +74,7 @@ async def pfc(chassis: str, username: str, port_str: str, prio: int, quanta: int
     async with connect(chassis, username) as tester_obj:
         module_obj = tester_obj.modules.obtain(int(port_str.split("/")[0]))
         if isinstance(module_obj, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         # Forcibly reserve and reset the port. It is released when the block exits.
         async with reserved_ports(tester_obj, [port_str]) as (port_obj,):
@@ -89,18 +89,20 @@ async def pfc(chassis: str, username: str, port_str: str, prio: int, quanta: int
             print(f"Port speed: {port_speed} bps")
 
             # Calculate the PFC frames per second
-            pfc_pps = int(port_speed/512/quanta * (1-target_fraction))
+            pfc_pps = int(port_speed / 512 / quanta * (1 - target_fraction))
 
             # Create and config a PFC stream
             stream_obj = await port_obj.streams.create()
             eth_str = f"0180c2000001{port_macaddress}8808"
             macpfc = MACControlPFC()
-            macpfc.class_enable_list[7-prio] = True
-            macpfc.class_quanta_list[7-prio] = quanta
+            macpfc.class_enable_list[7 - prio] = True
+            macpfc.class_quanta_list[7 - prio] = quanta
             await stream_obj.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00"))
             await stream_obj.packet.length.set(length_type=enums.LengthType.FIXED, min_val=64, max_val=64)
-            await stream_obj.packet.header.protocol.set(segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRLPFC])
-            await stream_obj.packet.header.data.set(hex_data=Hex(eth_str+str(macpfc)))
+            await stream_obj.packet.header.protocol.set(
+                segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRLPFC]
+            )
+            await stream_obj.packet.header.data.set(hex_data=Hex(eth_str + str(macpfc)))
             await stream_obj.rate.pps.set(stream_rate_pps=pfc_pps)
             await stream_obj.enable.set_on()
 
@@ -110,7 +112,7 @@ async def pause(chassis: str, username: str, port_str: str, quanta: int, target_
     async with connect(chassis, username) as tester_obj:
         module_obj = tester_obj.modules.obtain(int(port_str.split("/")[0]))
         if isinstance(module_obj, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         # Forcibly reserve and reset the port. It is released when the block exits.
         async with reserved_ports(tester_obj, [port_str]) as (port_obj,):
@@ -125,7 +127,7 @@ async def pause(chassis: str, username: str, port_str: str, quanta: int, target_
             print(f"Port speed: {port_speed} bps")
 
             # Calculate the PAUSE frames per second
-            pause_pps = int(port_speed/512/quanta * (1-target_fraction))
+            pause_pps = int(port_speed / 512 / quanta * (1 - target_fraction))
 
             # Create and config a PAUSE stream
             stream_obj = await port_obj.streams.create()
@@ -133,15 +135,17 @@ async def pause(chassis: str, username: str, port_str: str, quanta: int, target_
             macpause = MACControlPAUSE()
             await stream_obj.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00"))
             await stream_obj.packet.length.set(length_type=enums.LengthType.FIXED, min_val=64, max_val=64)
-            await stream_obj.packet.header.protocol.set(segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRL])
-            await stream_obj.packet.header.data.set(hex_data=Hex(eth_str+str(macpause)))
+            await stream_obj.packet.header.protocol.set(
+                segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRL]
+            )
+            await stream_obj.packet.header.data.set(hex_data=Hex(eth_str + str(macpause)))
             await stream_obj.rate.pps.set(stream_rate_pps=pause_pps)
             await stream_obj.enable.set_on()
 
 
-#---------------------------
+# ---------------------------
 # helpers
-#---------------------------
+# ---------------------------
 class MACControlPFC:
     opcode: str = "0101"
     class_enable_list: list[bool] = [False] * 8
@@ -149,12 +153,13 @@ class MACControlPFC:
 
     def __str__(self):
         _opcode: str = self.opcode
-        _class_enable_vector_str: str = ''.join([str(int(x)) for x in self.class_enable_list])
+        _class_enable_vector_str: str = "".join([str(int(x)) for x in self.class_enable_list])
         _class_enable_vector_int: int = int(_class_enable_vector_str, 2)
-        _class_enable_vector = '{:02X}'.format(_class_enable_vector_int)
+        _class_enable_vector = "{:02X}".format(_class_enable_vector_int)
         _reserved: str = "00"
-        _class_quanta_list: str = ''.join([f"{x:04x}" for x in self.class_quanta_list])
+        _class_quanta_list: str = "".join([f"{x:04x}" for x in self.class_quanta_list])
         return f"{_opcode}{_reserved}{_class_enable_vector}{_class_quanta_list}".upper()
+
 
 class MACControlPAUSE:
     opcode: str = "0001"
@@ -175,15 +180,11 @@ async def main() -> None:
             port_str=PORT,
             prio=PRIO,
             quanta=QUANTA,
-            target_fraction=TARGET_FRACTION
+            target_fraction=TARGET_FRACTION,
         )
     else:
         await pause(
-            chassis=CHASSIS_IP,
-            username=USERNAME,
-            port_str=PORT,
-            quanta=QUANTA,
-            target_fraction=TARGET_FRACTION
+            chassis=CHASSIS_IP, username=USERNAME, port_str=PORT, quanta=QUANTA, target_fraction=TARGET_FRACTION
         )
 
 

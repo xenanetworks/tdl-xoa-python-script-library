@@ -11,15 +11,15 @@
 # 6. Calculate L1 traffic rate based on L2 statistics
 # 7. Stop traffic
 # 8. Release the ports
-# 
-# As to traffic rate statistics, you can only get L2 statistics 
-# from the commands, including bits per second (bps) and frames per second (fps). 
+#
+# As to traffic rate statistics, you can only get L2 statistics
+# from the commands, including bits per second (bps) and frames per second (fps).
 # Use the following equation to calculate L1 bits per second.
-# 
+#
 # * On TX side: ``l1_bit_per_sec = l2_fps * (interframe_gap + frame_size) * 8``
 # * On RX side: ``l1_bit_per_sec = l2_fps * interframe_gap * 8 + l2_bit_per_sec``
-# 
-# > Note: The **inter-frame gap on both TX and RX sides must be the same**, 
+#
+# > Note: The **inter-frame gap on both TX and RX sides must be the same**,
 # otherwise the calculated L1 bps values will be different.
 #
 ################################################################
@@ -45,12 +45,13 @@ FIXED_PACKET_SIZE_BYTE = 100
 STATS_ITERATIONS = 10  # number of 1-second statistics samples
 
 
-async def l1_bit_rate(chassis: str, username: str, tx_port_str: str, rx_port_str: str, fixed_packet_size_byte: int, stats_iterations: int) -> None:
+async def l1_bit_rate(
+    chassis: str, username: str, tx_port_str: str, rx_port_str: str, fixed_packet_size_byte: int, stats_iterations: int
+) -> None:
 
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access the TX and RX modules on the tester
         tx_module = tester.modules.obtain(int(tx_port_str.split("/")[0]))
         rx_module = tester.modules.obtain(int(rx_port_str.split("/")[0]))
@@ -62,7 +63,6 @@ async def l1_bit_rate(chassis: str, username: str, tx_port_str: str, rx_port_str
 
         # Forcibly reserve and reset the TX and RX ports. They are released when the block exits.
         async with reserved_ports(tester, [tx_port_str, rx_port_str]) as (tx_port, rx_port):
-
             await asyncio.sleep(5)
 
             # Configure TX Port
@@ -84,9 +84,11 @@ async def l1_bit_rate(chassis: str, username: str, tx_port_str: str, rx_port_str
                 stream.enable.set_on(),
                 stream.comment.set(comment="my stream"),
                 stream.rate.fraction.set(1_000_000),
-                stream.packet.length.set(length_type=enums.LengthType.FIXED, min_val=fixed_packet_size_byte, max_val=fixed_packet_size_byte)
+                stream.packet.length.set(
+                    length_type=enums.LengthType.FIXED, min_val=fixed_packet_size_byte, max_val=fixed_packet_size_byte
+                ),
             )
-        
+
             # Configure RX Port
             await utils.apply(
                 rx_port.comment.set(comment="my rx port"),
@@ -95,11 +97,8 @@ async def l1_bit_rate(chassis: str, username: str, tx_port_str: str, rx_port_str
             )
 
             # Batch clear statistics
-            await asyncio.gather(
-                tx_port.statistics.tx.clear.set(),
-                tx_port.statistics.rx.clear.set()
-            )
-        
+            await asyncio.gather(tx_port.statistics.tx.clear.set(), tx_port.statistics.rx.clear.set())
+
             # Start traffic on the TX port
             await tx_port.traffic.state.set_start()
 
@@ -129,45 +128,47 @@ async def l1_bit_rate(chassis: str, username: str, tx_port_str: str, rx_port_str
             tx_port_nominal_speed_Mbps = resp.port_speed
             resp = await tx_port.speed.reduction.get()
             tx_port_speed_reduction_ppm = resp.ppm
-            tx_port_effective_speed = tx_port_nominal_speed_Mbps*(1 - tx_port_speed_reduction_ppm/1_000_000)*1_000_000
-            logging.info(f"{tx_port_str} TX port effective speed: {tx_port_effective_speed/1_000_000_000} Gbps")
+            tx_port_effective_speed = (
+                tx_port_nominal_speed_Mbps * (1 - tx_port_speed_reduction_ppm / 1_000_000) * 1_000_000
+            )
+            logging.info(f"{tx_port_str} TX port effective speed: {tx_port_effective_speed / 1_000_000_000} Gbps")
 
             # calculate the RX effective port speed from nominal speed and reduction ppm
             resp = await rx_port.speed.current.get()
             rx_port_nominal_speed_Mbps = resp.port_speed
             resp = await rx_port.speed.reduction.get()
             rx_port_speed_reduction_ppm = resp.ppm
-            rx_port_effective_speed = rx_port_nominal_speed_Mbps*(1 - rx_port_speed_reduction_ppm/1_000_000)*1_000_000
-            logging.info(f"{rx_port_str} RX port effective speed: {rx_port_effective_speed/1_000_000_000} Gbps")
-
+            rx_port_effective_speed = (
+                rx_port_nominal_speed_Mbps * (1 - rx_port_speed_reduction_ppm / 1_000_000) * 1_000_000
+            )
+            logging.info(f"{rx_port_str} RX port effective speed: {rx_port_effective_speed / 1_000_000_000} Gbps")
 
             for i in range(stats_iterations):
                 # Query port-level traffic statistics
                 tx_resp, rx_resp = await asyncio.gather(
-                    tx_port.statistics.tx.total.get(),
-                    rx_port.statistics.rx.total.get()
+                    tx_port.statistics.tx.total.get(), rx_port.statistics.rx.total.get()
                 )
 
                 tx_bps_l2 = tx_resp.bit_count_last_sec
                 tx_fps = tx_resp.packet_count_last_sec
-                tx_byteps = tx_resp.packet_count_last_sec*fixed_packet_size_byte
-                tx_bps_l1 = tx_fps*(tx_ifg+tx_frame_size)*8
-                tx_rate_percent = tx_bps_l1/tx_port_effective_speed
+                tx_byteps = tx_resp.packet_count_last_sec * fixed_packet_size_byte
+                tx_bps_l1 = tx_fps * (tx_ifg + tx_frame_size) * 8
+                tx_rate_percent = tx_bps_l1 / tx_port_effective_speed
 
                 rx_bps_l2 = rx_resp.bit_count_last_sec
-                rx_byteps = rx_resp.packet_count_last_sec*fixed_packet_size_byte
+                rx_byteps = rx_resp.packet_count_last_sec * fixed_packet_size_byte
                 rx_fps = rx_resp.packet_count_last_sec
-                rx_bps_l1 = rx_fps*rx_ifg*8 + rx_bps_l2
-                rx_rate_percent = rx_bps_l1/rx_port_effective_speed
+                rx_bps_l1 = rx_fps * rx_ifg * 8 + rx_bps_l2
+                rx_rate_percent = rx_bps_l1 / rx_port_effective_speed
 
                 logging.info(f"{i}")
-                logging.info(f"{tx_port_str} TX rate percentage (%) : {tx_rate_percent*100}%")
+                logging.info(f"{tx_port_str} TX rate percentage (%) : {tx_rate_percent * 100}%")
                 logging.info(f"{tx_port_str} TX bits per second (L1): {tx_bps_l1} bps")
                 logging.info(f"{tx_port_str} TX bits per second (L1): {tx_bps_l1} bps")
                 logging.info(f"{tx_port_str} TX bits per second (L2): {tx_bps_l2} bps")
                 logging.info(f"{tx_port_str} TX bytes per second    : {tx_byteps} bytes/s")
                 logging.info(f"{tx_port_str} TX frames per second   : {tx_fps} pps")
-                logging.info(f"{tx_port_str} RX rate percentage (%) : {rx_rate_percent*100}%")
+                logging.info(f"{tx_port_str} RX rate percentage (%) : {rx_rate_percent * 100}%")
                 logging.info(f"{rx_port_str} RX bits per second (L1): {rx_bps_l1} bits/s")
                 logging.info(f"{rx_port_str} RX bits per second (L2): {rx_bps_l2} bits/s")
                 logging.info(f"{rx_port_str} RX bytes per second    : {rx_byteps} bytes/s")

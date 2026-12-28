@@ -2,14 +2,14 @@
 #
 #                   SERVER-CLIENT STREAM SYNC
 #
-# This script will help you access the streams that are created 
+# This script will help you access the streams that are created
 # on the port already.
-# 
-# Streams, once created on a port, will stay on the port until 
+#
+# Streams, once created on a port, will stay on the port until
 # you explicitly remove them or reset the port.
-# 
-# Using XOA Python API, you can write your own code to 
-# "synchronize" your Python code to the server status so your 
+#
+# Using XOA Python API, you can write your own code to
+# "synchronize" your Python code to the server status so your
 # Python script can also access those streams on the port.
 #
 ################################################################

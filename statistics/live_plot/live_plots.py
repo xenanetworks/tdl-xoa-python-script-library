@@ -42,21 +42,22 @@ LOG_FILE = "live_plots.log"
 FIGURE_TITLE = "XenaManager Displaying Traffic and PFC on Z800 Freya"
 
 
-#---------------------------
+# ---------------------------
 # live_plots
-#---------------------------
+# ---------------------------
 async def live_plots(
-        chassis: str,
-        username: str,
-        tx_port_str_1: str,
-        tx_port_str_2: str,
-        rx_port_str: str,
-        ecn11_filter_idx: int,
-        ecn10_filter_idx: int,
-        figure_title: str,
-        duration: int,
-        win_size: int,
-        plot_interval: float) -> None:
+    chassis: str,
+    username: str,
+    tx_port_str_1: str,
+    tx_port_str_2: str,
+    rx_port_str: str,
+    ecn11_filter_idx: int,
+    ecn10_filter_idx: int,
+    figure_title: str,
+    duration: int,
+    win_size: int,
+    plot_interval: float,
+) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
@@ -84,19 +85,24 @@ async def live_plots(
         if isinstance(rx_module_obj, modules.E100ChimeraModule) or isinstance(rx_module_obj, modules.Z10OdinModule):
             logging.info(f"Module {_mid_rx} must not be Chimera or Odin")
             return None
-        
+
         if isinstance(tx_module_obj_1, modules.E100ChimeraModule) or isinstance(tx_module_obj_1, modules.Z10OdinModule):
             logging.info(f"Module {_mid_tx_1} must not be Chimera or Odin")
             return None
-        
+
         if isinstance(tx_module_obj_2, modules.E100ChimeraModule) or isinstance(tx_module_obj_2, modules.Z10OdinModule):
             logging.info(f"Module {_mid_tx_2} must not be Chimera or Odin")
             return None
 
         # Forcibly reserve the ports (without reset). They are released when the block exits.
-        await mgmt.release_modules(modules=[rx_module_obj, tx_module_obj_1, tx_module_obj_2], should_release_ports=False)
-        async with reserved_ports(tester, [rx_port_str, tx_port_str_1, tx_port_str_2], reset=False) as (rx_port_obj, tx_port_obj_1, tx_port_obj_2):
-
+        await mgmt.release_modules(
+            modules=[rx_module_obj, tx_module_obj_1, tx_module_obj_2], should_release_ports=False
+        )
+        async with reserved_ports(tester, [rx_port_str, tx_port_str_1, tx_port_str_2], reset=False) as (
+            rx_port_obj,
+            tx_port_obj_1,
+            tx_port_obj_2,
+        ):
             # Sync the filters from chassis to script
             await asyncio.sleep(1)
             await rx_port_obj.filters.server_sync()
@@ -111,19 +117,19 @@ async def live_plots(
             await tx_port_obj_2.streams.server_sync()
             s = tx_port_obj_1.streams.obtain(0)
             resp = await s.packet.length.get()
-            factor = (resp.min_val+20)/resp.min_val
+            factor = (resp.min_val + 20) / resp.min_val
 
             logging.info(f"Packet Size:             {resp.min_val} bytes")
             logging.info("#####################################################################")
 
             # live plotting
-            x = 0       # time axis
-            y0 = 0      # traffic rate for tx port 1
-            y1 = 0      # pfc for tx port 1
-            y2 = 0      # ecn 11 for rx port
-            y3 = 0      # ecn 10 for rx port
-            y4 = 0      # traffic rate for tx port 2
-            y5 = 0      # pfc for tx port 2
+            x = 0  # time axis
+            y0 = 0  # traffic rate for tx port 1
+            y1 = 0  # pfc for tx port 1
+            y2 = 0  # ecn 11 for rx port
+            y3 = 0  # ecn 10 for rx port
+            y4 = 0  # traffic rate for tx port 2
+            y5 = 0  # pfc for tx port 2
 
             plt.ion()
 
@@ -140,22 +146,22 @@ async def live_plots(
             # axs = gs.subplots(sharex=True)
 
             fig.suptitle(figure_title)
-        
-            data0 = deque([(x, y0)], maxlen=win_size) # traffic rate for tx port 1
-            data1 = deque([(x, y1)], maxlen=win_size) # pfc for tx port 1
-            data2 = deque([(x, y2)], maxlen=win_size) # ecn 11 for rx port
-            data3 = deque([(x, y3)], maxlen=win_size) # ecn 10 for rx port
-            data4 = deque([(x, y4)], maxlen=win_size) # traffic rate for tx port 2
-            data5 = deque([(x, y5)], maxlen=win_size) # pfc for tx port 2
 
-            line0, = ax0.step(*zip(*data0), c='black') # traffic rate for tx port 1
-            line1, = ax1.step(*zip(*data1), c='blue') # pfc for tx port 1
-            line2, = ax2.step(*zip(*data2), c='red') # ecn 11 for rx port
-            line3, = ax3.step(*zip(*data3), c='blue') # ecn 10 for rx port
-            line4, = ax4.step(*zip(*data4), c='black') # traffic rate for tx port 2
-            line5, = ax5.step(*zip(*data5), c='blue') # pfc for tx port 2
-            line6, = ax6.step(*zip(*data2), c='red') # ecn 11 for rx port
-            line7, = ax7.step(*zip(*data3), c='blue') # ecn 10 for rx port
+            data0 = deque([(x, y0)], maxlen=win_size)  # traffic rate for tx port 1
+            data1 = deque([(x, y1)], maxlen=win_size)  # pfc for tx port 1
+            data2 = deque([(x, y2)], maxlen=win_size)  # ecn 11 for rx port
+            data3 = deque([(x, y3)], maxlen=win_size)  # ecn 10 for rx port
+            data4 = deque([(x, y4)], maxlen=win_size)  # traffic rate for tx port 2
+            data5 = deque([(x, y5)], maxlen=win_size)  # pfc for tx port 2
+
+            (line0,) = ax0.step(*zip(*data0), c="black")  # traffic rate for tx port 1
+            (line1,) = ax1.step(*zip(*data1), c="blue")  # pfc for tx port 1
+            (line2,) = ax2.step(*zip(*data2), c="red")  # ecn 11 for rx port
+            (line3,) = ax3.step(*zip(*data3), c="blue")  # ecn 10 for rx port
+            (line4,) = ax4.step(*zip(*data4), c="black")  # traffic rate for tx port 2
+            (line5,) = ax5.step(*zip(*data5), c="blue")  # pfc for tx port 2
+            (line6,) = ax6.step(*zip(*data2), c="red")  # ecn 11 for rx port
+            (line7,) = ax7.step(*zip(*data3), c="blue")  # ecn 10 for rx port
 
             ax0.set(xlabel=f"Time ({plot_interval}s)", ylabel=f"Traffic Rate Mbps ({tx_port_str_1})")
             ax1.set(xlabel=f"Time ({plot_interval}s)", ylabel=f"PFC Count ({tx_port_str_1})")
@@ -166,7 +172,7 @@ async def live_plots(
             ax5.set(xlabel=f"Time ({plot_interval}s)", ylabel=f"PFC Count ({tx_port_str_2})")
             ax6.set(xlabel=f"Time ({plot_interval}s)", ylabel=f"{ecn11_filter_description} ({rx_port_str})")
             ax7.set(xlabel=f"Time ({plot_interval}s)", ylabel=f"{ecn10_filter_description} ({rx_port_str})")
-        
+
             await rx_port_obj.statistics.rx.clear.set()
             await tx_port_obj_1.statistics.rx.clear.set()
             await tx_port_obj_2.statistics.rx.clear.set()
@@ -174,47 +180,51 @@ async def live_plots(
             for i in range(duration):
                 x = i
                 resp0, resp1, resp2, resp3, resp4, resp5 = await asyncio.gather(
-                    tx_port_obj_1.statistics.tx.total.get(), # Read tx port 1 total rate
-                    tx_port_obj_1.statistics.rx.pfc_stats.get(), # Read pfc packet count on the tx port 1
-                    rx_port_obj.statistics.rx.obtain_filter_statistics(filter=ecn11_filter_idx).get(), # Read the filtered traffic stats - packet count since cleared
-                    rx_port_obj.statistics.rx.obtain_filter_statistics(filter=ecn10_filter_idx).get(), # Read the filtered traffic stats - packet count since cleared
-                    tx_port_obj_2.statistics.tx.total.get(), # Read tx port 2 total rate
-                    tx_port_obj_2.statistics.rx.pfc_stats.get(), # Read pfc packet count on the tx port 2
+                    tx_port_obj_1.statistics.tx.total.get(),  # Read tx port 1 total rate
+                    tx_port_obj_1.statistics.rx.pfc_stats.get(),  # Read pfc packet count on the tx port 1
+                    rx_port_obj.statistics.rx.obtain_filter_statistics(
+                        filter=ecn11_filter_idx
+                    ).get(),  # Read the filtered traffic stats - packet count since cleared
+                    rx_port_obj.statistics.rx.obtain_filter_statistics(
+                        filter=ecn10_filter_idx
+                    ).get(),  # Read the filtered traffic stats - packet count since cleared
+                    tx_port_obj_2.statistics.tx.total.get(),  # Read tx port 2 total rate
+                    tx_port_obj_2.statistics.rx.pfc_stats.get(),  # Read pfc packet count on the tx port 2
                 )
 
-                y0 = resp0.bit_count_last_sec/1_000_000*factor
+                y0 = resp0.bit_count_last_sec / 1_000_000 * factor
                 y1 = resp1.packet_count
                 y2 = resp2.packet_count_since_cleared
                 y3 = resp3.packet_count_since_cleared
-                y4 = resp4.bit_count_last_sec/1_000_000*factor
+                y4 = resp4.bit_count_last_sec / 1_000_000 * factor
                 y5 = resp5.packet_count
 
-                data0.append((x, y0)) # type: ignore
+                data0.append((x, y0))  # type: ignore
                 ax0.relim()
                 ax0.autoscale_view()
                 line0.set_data(*zip(*data0))
 
-                data1.append((x, y1)) # type: ignore
+                data1.append((x, y1))  # type: ignore
                 ax1.relim()
                 ax1.autoscale_view()
                 line1.set_data(*zip(*data1))
 
-                data2.append((x, y2)) # type: ignore
+                data2.append((x, y2))  # type: ignore
                 ax2.relim()
                 ax2.autoscale_view()
                 line2.set_data(*zip(*data2))
 
-                data3.append((x, y3)) # type: ignore
+                data3.append((x, y3))  # type: ignore
                 ax3.relim()
                 ax3.autoscale_view()
                 line3.set_data(*zip(*data3))
 
-                data4.append((x, y4)) # type: ignore
+                data4.append((x, y4))  # type: ignore
                 ax4.relim()
                 ax4.autoscale_view()
                 line4.set_data(*zip(*data4))
 
-                data5.append((x, y5)) # type: ignore
+                data5.append((x, y5))  # type: ignore
                 ax5.relim()
                 ax5.autoscale_view()
                 line5.set_data(*zip(*data5))
@@ -245,8 +255,8 @@ async def main() -> None:
         figure_title=FIGURE_TITLE,
         duration=DURATION,
         win_size=WINDOW_SIZE,
-        plot_interval=PLOTTING_INTERVAL
-        )
+        plot_interval=PLOTTING_INTERVAL,
+    )
 
 
 if __name__ == "__main__":

@@ -21,8 +21,8 @@ from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
 # ---------------------------
 # CONFIGURATION
 # ---------------------------
-CHASSIS_IP = "10.165.136.66"      # Chassis IP address or hostname
-USERNAME = "XOA"                # Username
+CHASSIS_IP = "10.165.136.66"  # Chassis IP address or hostname
+USERNAME = "XOA"  # Username
 CLIENT_PORT = "0/0"
 SERVER_PORT = "0/1"
 
@@ -34,10 +34,20 @@ S_PORT = 6000
 D_PORT = 22611
 
 
-async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str: str, client_mac: str, server_mac: str, client_ip: str, server_ip: str, source_port_num: int, dest_port_num: int) -> None:
+async def tcp_handshake(
+    chassis: str,
+    username: str,
+    c_port_str: str,
+    s_port_str: str,
+    client_mac: str,
+    server_mac: str,
+    client_ip: str,
+    server_ip: str,
+    source_port_num: int,
+    dest_port_num: int,
+) -> None:
     # Connect to the tester. The connection is terminated when the block exits.
     async with connect(chassis, username) as tester:
-
         # access the modules on the tester
         c_module_obj = tester.modules.obtain(int(c_port_str.split("/")[0]))
         s_module_obj = tester.modules.obtain(int(s_port_str.split("/")[0]))
@@ -53,36 +63,35 @@ async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str
 
         # reserve ports. They are released when the block exits.
         async with reserved_ports(tester, [c_port_str, s_port_str], reset=False) as (c_port_obj, s_port_obj):
-
             # port configuration
             await utils.apply(
-                    c_port_obj.comment.set(comment="TCP Client Port"),
-                    c_port_obj.tx_config.enable.set_on(),
-                    c_port_obj.latency_config.offset.set(offset=0),
-                    c_port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
-                    c_port_obj.tx_config.burst_period.set(burst_period=0),
-                    c_port_obj.tx_config.packet_limit.set(packet_count_limit=1),
-                    c_port_obj.max_header_length.set(max_header_length=128),
-                    c_port_obj.checksum.set(offset=0),
-                    c_port_obj.tx_config.delay.set(delay_val=0),
-                    c_port_obj.tpld_mode.set_normal(),
-                    c_port_obj.payload_mode.set_normal(),
-                    c_port_obj.rate.pps.set(port_rate_pps = 10)
-                )
+                c_port_obj.comment.set(comment="TCP Client Port"),
+                c_port_obj.tx_config.enable.set_on(),
+                c_port_obj.latency_config.offset.set(offset=0),
+                c_port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
+                c_port_obj.tx_config.burst_period.set(burst_period=0),
+                c_port_obj.tx_config.packet_limit.set(packet_count_limit=1),
+                c_port_obj.max_header_length.set(max_header_length=128),
+                c_port_obj.checksum.set(offset=0),
+                c_port_obj.tx_config.delay.set(delay_val=0),
+                c_port_obj.tpld_mode.set_normal(),
+                c_port_obj.payload_mode.set_normal(),
+                c_port_obj.rate.pps.set(port_rate_pps=10),
+            )
             await utils.apply(
-                    s_port_obj.comment.set(comment="TCP Server Port"),
-                    s_port_obj.tx_config.enable.set_on(),
-                    s_port_obj.latency_config.offset.set(offset=0),
-                    s_port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
-                    s_port_obj.tx_config.burst_period.set(burst_period=0),
-                    s_port_obj.tx_config.packet_limit.set(packet_count_limit=1),
-                    s_port_obj.max_header_length.set(max_header_length=128),
-                    s_port_obj.checksum.set(offset=0),
-                    s_port_obj.tx_config.delay.set(delay_val=0),
-                    s_port_obj.tpld_mode.set_normal(),
-                    s_port_obj.payload_mode.set_normal(),
-                    s_port_obj.rate.pps.set(port_rate_pps = 10)
-                )
+                s_port_obj.comment.set(comment="TCP Server Port"),
+                s_port_obj.tx_config.enable.set_on(),
+                s_port_obj.latency_config.offset.set(offset=0),
+                s_port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
+                s_port_obj.tx_config.burst_period.set(burst_period=0),
+                s_port_obj.tx_config.packet_limit.set(packet_count_limit=1),
+                s_port_obj.max_header_length.set(max_header_length=128),
+                s_port_obj.checksum.set(offset=0),
+                s_port_obj.tx_config.delay.set(delay_val=0),
+                s_port_obj.tpld_mode.set_normal(),
+                s_port_obj.payload_mode.set_normal(),
+                s_port_obj.rate.pps.set(port_rate_pps=10),
+            )
 
             # Base CLIENT TCP packet configuration
             client_tcp = headers.TCP()
@@ -91,14 +100,14 @@ async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str
             client_tcp.seq_num = 0
             client_tcp.ack_num = 0
             client_tcp.window = 64240
-            client_tcp.header_length = int(len(str(client_tcp))/2)
+            client_tcp.header_length = int(len(str(client_tcp)) / 2)
             client_tcp.ack = 0
             client_tcp.syn = 0
             client_tcp.fin = 0
             client_ipv4 = headers.IPV4()
             client_ipv4.src = client_ip
             client_ipv4.dst = server_ip
-            client_ipv4.total_length = int(len(str(client_tcp))/2) + int(len(str(client_ipv4))/2)
+            client_ipv4.total_length = int(len(str(client_tcp)) / 2) + int(len(str(client_ipv4)) / 2)
             client_ipv4.proto = headers.IPProtocol.TCP
             client_eth = headers.Ethernet()
             client_eth.src_mac = client_mac
@@ -111,7 +120,7 @@ async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str
             client_tcp.syn = 1
             client_tcp.ack = 0
             client_tcp.fin = 0
-            syn_tcp_pkt = str(client_eth)+str(client_ipv4)+str(client_tcp)
+            syn_tcp_pkt = str(client_eth) + str(client_ipv4) + str(client_tcp)
 
             # TCP ACK packet (from client to server)
             # set syn bit = 0, set ack bit to 1
@@ -120,7 +129,7 @@ async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str
             client_tcp.syn = 0
             client_tcp.ack = 1
             client_tcp.fin = 0
-            ack_tcp_pkt = str(client_eth)+str(client_ipv4)+str(client_tcp)
+            ack_tcp_pkt = str(client_eth) + str(client_ipv4) + str(client_tcp)
 
             # Base SERVER TCP packet configuration
             server_tcp = headers.TCP()
@@ -129,14 +138,14 @@ async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str
             server_tcp.seq_num = 0
             server_tcp.ack_num = 0
             server_tcp.window = 64240
-            server_tcp.header_length = int(len(str(server_tcp))/2)
+            server_tcp.header_length = int(len(str(server_tcp)) / 2)
             server_tcp.ack = 0
             server_tcp.syn = 0
             server_tcp.fin = 0
             server_ipv4 = headers.IPV4()
             server_ipv4.src = server_ip
             server_ipv4.dst = client_ip
-            server_ipv4.total_length = int(len(str(server_tcp))/2) + int(len(str(server_ipv4))/2)
+            server_ipv4.total_length = int(len(str(server_tcp)) / 2) + int(len(str(server_ipv4)) / 2)
             server_ipv4.proto = headers.IPProtocol.TCP
             servde_eth = headers.Ethernet()
             servde_eth.src_mac = server_mac
@@ -150,7 +159,7 @@ async def tcp_handshake(chassis: str, username: str, c_port_str: str, s_port_str
             server_tcp.syn = 1
             server_tcp.ack = 1
             server_tcp.fin = 0
-            syn_ack_tcp_pkt = str(servde_eth)+str(server_ipv4)+str(server_tcp)
+            syn_ack_tcp_pkt = str(servde_eth) + str(server_ipv4) + str(server_tcp)
 
             # sent SYN out of client port
             await c_port_obj.tx_single_pkt.send.set(hex_data=Hex(syn_tcp_pkt))

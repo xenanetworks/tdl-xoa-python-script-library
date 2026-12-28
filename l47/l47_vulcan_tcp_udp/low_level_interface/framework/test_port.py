@@ -1,14 +1,13 @@
 import asyncio
 import typing
 
+from xoa_driver import enums, lli, utils
 from xoa_driver.lli import commands as cmd
-from xoa_driver import lli
-from xoa_driver import utils
-from xoa_driver import enums
 
 if typing.TYPE_CHECKING:
-    from .l47test import TestCase
     from .config import PortInfo
+    from .l47test import TestCase
+
 
 class PassingParams(typing.NamedTuple):
     transport: "lli.TransportationHandler"
@@ -16,8 +15,11 @@ class PassingParams(typing.NamedTuple):
     port_id: int
     cg_id: int
 
+
 class TestPort:
-    def __init__(self, transport: "lli.TransportationHandler", port_kind: "PortInfo", role: "enums.Role", test_case: "TestCase") -> None:
+    def __init__(
+        self, transport: "lli.TransportationHandler", port_kind: "PortInfo", role: "enums.Role", test_case: "TestCase"
+    ) -> None:
         self.transport = transport
         self.port_kind = port_kind
         self.role = role
@@ -32,44 +34,36 @@ class TestPort:
         self.pe_number = self.__test_case.config.chassis_pe_num
         self.transport.subscribe(cmd.P4_STATE, self.__on_p_state)
         self.transport.subscribe(cmd.P_RESERVATION, self.__on_reservation_status)
-    
+
     def __is_me(self, response) -> bool:
         kind = (
             response.header.module_index,
             response.header.port_index,
         )
         return self.port_kind == kind or response.values
-    
+
     async def __on_p_state(self, response) -> None:
         if not self.__is_me(response):
             return None
         self.state = enums.L47PortState(response.values.state)
-        
+
     async def __on_reservation_status(self, response) -> None:
         if not self.__is_me(response):
             return None
         self.reservation_status = enums.ReservedStatus(response.values.status)
-    
+
     @property
     def is_reserved_by_me(self) -> bool:
         return self.reservation_status is enums.ReservedStatus.RESERVED_BY_YOU
-    
+
     @property
     def params(self) -> "PassingParams":
-        return PassingParams( 
-            self.transport, 
-            self.port_kind.module_id, 
-            self.port_kind.port_id, 
-            self.cg_id
-        )
-    
+        return PassingParams(self.transport, self.port_kind.module_id, self.port_kind.port_id, self.cg_id)
+
     async def prepare_port(self) -> None:
-        (
-            port_st,
-            reservation
-        ) = await utils.apply(
+        (port_st, reservation) = await utils.apply(
             cmd.P4_STATE(self.transport, *self.port_kind).get(),
-            cmd.P_RESERVATION(self.transport, *self.port_kind).get()
+            cmd.P_RESERVATION(self.transport, *self.port_kind).get(),
         )
         self.state = enums.L47PortState(port_st.state)
         self.reservation_status = enums.ReservedStatus(reservation.status)
@@ -83,11 +77,11 @@ class TestPort:
         await cmd.P_RESET(self.transport, *self.port_kind).set()
         await self.__wait_state(enums.L47PortState.OFF)
         await cmd.P4E_ALLOCATE(self.transport, *self.port_kind).set(self.pe_number)
-    
+
     async def __wait_state(self, state: enums.L47PortState) -> None:
         while enums.L47PortState(self.state) is not state:
             await asyncio.sleep(0.1)
-    
+
     async def start_traffic(self) -> None:
         await cmd.P4_TRAFFIC(self.transport, *self.port_kind).set_prepare()
         await self.__wait_state(enums.L47PortState.PREPARE_RDY)
@@ -95,14 +89,14 @@ class TestPort:
         await self.__wait_state(enums.L47PortState.PRERUN_RDY)
         await cmd.P4_TRAFFIC(self.transport, *self.port_kind).set_on()
         await self.__wait_state(enums.L47PortState.RUNNING)
-    
+
     async def stop_traffic(self) -> None:
         await cmd.P4_TRAFFIC(self.transport, *self.port_kind).set_stop()
         await self.__wait_state(enums.L47PortState.STOPPED)
         await cmd.P4_TRAFFIC(self.transport, *self.port_kind).set_off()
-    
+
     async def print_port_tatistics(self) -> str:
-        
+
         async def __do_fetch(dir: str):
             (eth, ipv4, arp, _tcp, ipv6, ndp) = await utils.apply(
                 getattr(cmd, f"P4_ETH_{dir}_COUNTERS")(self.transport, *self.port_kind).get(),
@@ -121,14 +115,16 @@ class TestPort:
             ndpreq = ndp.ndp_request_count
             ndprep = ndp.ndp_reply_count
             return (self.port_kind[1], dir, pkt, ip, arpreq, arprep, ip6, ndpreq, ndprep, tcp)
+
         results = await asyncio.gather(*[__do_fetch(dir) for dir in ("RX", "TX")])
         return "\n".join(
             [
-                "\n%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s" % ("Port", "Dir", "Pkts", "IP", "ARPREQ", "ARPREP", "IP6", "NDPREQ", "NDPREP", "TCP"),
-                "\n".join("%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s" % result for result in results )
+                "\n%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s"
+                % ("Port", "Dir", "Pkts", "IP", "ARPREQ", "ARPREP", "IP6", "NDPREQ", "NDPREP", "TCP"),
+                "\n".join("%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s" % result for result in results),
             ]
         )
-    
+
     async def pre_test(self) -> None:
         ip_attr_name = "" if self.ip_ver == enums.L47IPVersion.IPV4 else "IPV6_"
         await utils.apply(

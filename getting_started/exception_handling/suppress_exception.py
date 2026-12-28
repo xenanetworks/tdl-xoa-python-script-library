@@ -11,8 +11,8 @@
 ################################################################
 
 import asyncio
-from contextlib import suppress
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 from xoa_driver import exceptions, modules
@@ -34,7 +34,7 @@ async def suppress_exception(chassis: str, username: str, module_id: int, port_i
         my_module = tester.modules.obtain(module_id)
 
         if isinstance(my_module, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         if my_module.is_reserved_by_me():
             await my_module.reservation.set_release()
@@ -45,8 +45,8 @@ async def suppress_exception(chassis: str, username: str, module_id: int, port_i
         my_port = my_module.ports.obtain(port_id)
 
         with suppress(exceptions.XmpStatusException):
-            await my_port.eee.enable.set_off() # type: ignore
-            await my_port.eee.mode.set_off() # type: ignore
+            await my_port.eee.enable.set_off()  # type: ignore
+            await my_port.eee.mode.set_off()  # type: ignore
 
         print("your script will ignore the exception BadStatus and continue")
 

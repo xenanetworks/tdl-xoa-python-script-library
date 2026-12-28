@@ -1,22 +1,23 @@
 import asyncio
-import typing
-from xoa_driver.lli import commands as cmd
-from xoa_driver import utils
-from xoa_driver import enums
-from xoa_driver import misc
-from . import fetch_func
-from xoa_driver.misc import Hex
 import ipaddress
+import typing
+
+from xoa_driver import enums, utils
+from xoa_driver.lli import commands as cmd
+from xoa_driver.misc import Hex
+
+from . import fetch_func
+
 
 class TestCaseUDP:
     def __init__(self, config) -> None:
         self.config = config
-    
-    async def pre_test(self, port_params,  port_role: "enums.Role") -> None:
+
+    async def pre_test(self, port_params, port_role: "enums.Role") -> None:
         """Configuration of CG for all TestCases"""
         packet_size_future = (
             cmd.P4G_UDP_PACKET_SIZE_VALUE(*port_params).set(self.config.udp_size)
-            if self.config.udp_type == enums.MSSType.FIXED 
+            if self.config.udp_type == enums.MSSType.FIXED
             else cmd.P4G_UDP_PACKET_SIZE_MINMAX(*port_params).set(1, 1472)
         )
         await utils.apply(
@@ -38,45 +39,47 @@ class TestCaseUDP:
             # UDP streams live until the end of the test
             cmd.P4G_RAW_CONN_INCARNATION(*port_params).set_once(),
         )
-    
+
     async def do_test(self, test_resources) -> None:
         return None
-    
+
     async def post_test(self, test_resources) -> None:
         est_conn = 0
         pps_sum = 0
+
         async def __do(tp) -> typing.Tuple[str, int, int]:
             return await asyncio.gather(
                 tp.print_port_tatistics(),
                 fetch_func.established_udp_total(*tp.port.params),
-                fetch_func.eth_rx_counter(*tp.port.params)
+                fetch_func.eth_rx_counter(*tp.port.params),
             )
-        result = await asyncio.gather(*[ __do(tp) for tp in test_resources.values() ])
-        est_conn = sum( r[1] for r in result)
-        pps_sum = sum( r[2] for r in result)
+
+        result = await asyncio.gather(*[__do(tp) for tp in test_resources.values()])
+        est_conn = sum(r[1] for r in result)
+        pps_sum = sum(r[2] for r in result)
         pps = pps_sum / self.config.lp.duration * 1000
         print(*[r[0] for r in result], sep="\n")
         print(
-            f"\nRequested conns: {self.config.c_conns}, established: {est_conn/2:.0f}",
+            f"\nRequested conns: {self.config.c_conns}, established: {est_conn / 2:.0f}",
             f"UDP {self.config.udp_type.name}/{self.config.udp_size}B average Rx rate {pps} pps",
-            sep="\n"
+            sep="\n",
         )
 
 
 class UdpSNat(TestCaseUDP):
     async def pre_only_client(self, port_params) -> None:
         await cmd.P4G_L2_CLIENT_MAC(*port_params).set_embed_ip("04F4A0000001")
-    
+
     async def pre_only_server(self, port_params) -> None:
         await utils.apply(
             cmd.P4G_L2_SERVER_MAC(*port_params).set_embed_ip("04F4A0000000"),
             cmd.P4G_L2_USE_ADDRESS_RES(*port_params).set_yes(),
             cmd.P4G_L2_USE_GW(*port_params).set_yes(),
             cmd.P4G_NAT(*port_params).set_on(),
-            cmd.P4G_L2_GW(*port_params).set(self.config.s_startip, Hex("04F4A0000000"))
+            cmd.P4G_L2_GW(*port_params).set(self.config.s_startip, Hex("04F4A0000000")),
         )
-    
-    async def pre_test(self, port_params,  port_role: "enums.Role") -> None:
+
+    async def pre_test(self, port_params, port_role: "enums.Role") -> None:
         await super().pre_test(port_params, port_role)
         if port_role is enums.Role.CLIENT:
             await self.pre_only_client(port_params)
@@ -91,22 +94,19 @@ class UdpDNat(TestCaseUDP):
             cmd.P4G_L2_CLIENT_MAC(*port_params).set_dont_embed_ip(Hex("00DEAD020202")),
             cmd.P4G_L2_GW(*port_params).set(ipaddress.IPv4Address("16.0.254.254"), Hex("00DEAD010101")),
         )
-    
+
     async def pre_only_server(self, port_params) -> None:
         await utils.apply(
             cmd.P4G_L2_SERVER_MAC(*port_params).set_dont_embed_ip("00DEAD010101"),
-            cmd.P4G_L2_GW(*port_params).set(ipaddress.IPv4Address("172.0.254.254"), Hex("00DEAD020202"))
+            cmd.P4G_L2_GW(*port_params).set(ipaddress.IPv4Address("172.0.254.254"), Hex("00DEAD020202")),
         )
-    
-    async def pre_test(self, port_params,  port_role: "enums.Role") -> None:
+
+    async def pre_test(self, port_params, port_role: "enums.Role") -> None:
         await super().pre_test(port_params, port_role)
         specific_port_fut = (
-            self.pre_only_client(port_params)
-            if port_role is enums.Role.CLIENT 
-            else self.pre_only_server(port_params)
+            self.pre_only_client(port_params) if port_role is enums.Role.CLIENT else self.pre_only_server(port_params)
         )
         all_fut = utils.apply(
-            cmd.P4G_L2_USE_ADDRESS_RES(*port_params).set_yes(),
-            cmd.P4G_L2_USE_GW(*port_params).set_yes()
+            cmd.P4G_L2_USE_ADDRESS_RES(*port_params).set_yes(), cmd.P4G_L2_USE_GW(*port_params).set_yes()
         )
         await asyncio.gather(all_fut, specific_port_fut)

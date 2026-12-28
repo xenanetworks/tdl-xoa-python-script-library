@@ -27,9 +27,9 @@ Then configure the DHCP server itself in the `dhcp_config` function:
 ```python
 configuration = DHCPServerConfiguration()
 configuration.debug = lambda msg: print(msg)
-configuration.network = '192.168.0.0'
-configuration.broadcast_address = '192.168.255.255'
-configuration.subnet_mask = '255.255.0.0'
+configuration.network = "192.168.0.0"
+configuration.broadcast_address = "192.168.255.255"
+configuration.subnet_mask = "255.255.0.0"
 configuration.server_identifier = "192.168.10.1"
 configuration.ip_address_lease_time = 600
 # configuration.router = ["192.168.0.1"]
@@ -57,7 +57,9 @@ These are passed to `DhcpClient.get_dhcp_addresses()`, which returns four values
 
 ```python
 dhcp_handler = DhcpClient(port_obj)
-ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses("04:F4:BF:00:00:00", 100, 3, 3000)
+ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses(
+    "04:F4:BF:00:00:00", 100, 3, 3000
+)
 if ret_error == DhcpClient.Error.Success:
     print("The DHCP process ran Successfully")
     print(f"Number of Success: {num_success}, Number of Failure: {num_faliure}")

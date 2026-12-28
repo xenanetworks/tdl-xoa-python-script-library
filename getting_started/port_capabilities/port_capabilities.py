@@ -28,7 +28,6 @@ LOG_FILE = "check_port_capabilities.log"
 
 async def check_port_capabilities(chassis: str, username: str, port_str: str) -> None:
     async with connect(chassis, username) as tester:
-
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
 

@@ -69,7 +69,7 @@ async def modifier(chassis: str, username: str, port_str: str) -> None:
             # Configure the packet type
             my_stream.packet.header.protocol.set(segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.IP]),
             # Configure the packet header data
-            my_stream.packet.header.data.set(hex_data=Hex(str(eth)))
+            my_stream.packet.header.data.set(hex_data=Hex(str(eth))),
         )
 
         # create one modifier and configure
@@ -78,7 +78,9 @@ async def modifier(chassis: str, username: str, port_str: str) -> None:
         my_modifier = my_stream.packet.header.modifiers.obtain(0)
         # configure the modifier
         # place the modifier on header position 0
-        await my_modifier.specification.set(position=0, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1)
+        await my_modifier.specification.set(
+            position=0, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
+        )
         await my_modifier.range.set(min_val=0, step=1, max_val=65535)
 
         # to create another modifier, you need to re-configure all modifiers again
@@ -86,12 +88,16 @@ async def modifier(chassis: str, username: str, port_str: str) -> None:
 
         my_modifier = my_stream.packet.header.modifiers.obtain(0)
         # place the first modifier on header position 0
-        await my_modifier.specification.set(position=0, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1)
+        await my_modifier.specification.set(
+            position=0, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
+        )
         await my_modifier.range.set(min_val=0, step=1, max_val=65535)
 
         my_modifier_2 = my_stream.packet.header.modifiers.obtain(1)
         # place the second modifier on header position 6
-        await my_modifier_2.specification.set(position=6, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1)
+        await my_modifier_2.specification.set(
+            position=6, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
+        )
         await my_modifier_2.range.set(min_val=0, step=1, max_val=65535)
 
         # to delete the first modifier, you need to re-configure all modifiers again
@@ -99,7 +105,9 @@ async def modifier(chassis: str, username: str, port_str: str) -> None:
 
         my_modifier = my_stream.packet.header.modifiers.obtain(0)
         # place the modifier on header position 0
-        await my_modifier.specification.set(position=6, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1)
+        await my_modifier.specification.set(
+            position=6, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
+        )
         await my_modifier.range.set(min_val=0, step=1, max_val=65535)
 
         # to delete all modifiers

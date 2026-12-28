@@ -18,6 +18,7 @@ ignore = [
     "E402", # scripts insert the repo root into sys.path before importing xoa_common
     "E731", # lambda assignments are used for brevity in a few examples
     "B008", # driver calls in default arguments are intentional in some helpers
+    "B905", # zip() without strict= is fine for these examples
 ]
 
 [tool.ruff.lint.isort]

@@ -1,12 +1,9 @@
 import time
-from xoa_driver.hlfuncs import async_to_sync, mgmt
-from xoa_driver.misc import Hex
-from xoa_driver import utils
-from xoa_driver import enums
-from xoa_driver import ports
-from xoa_driver import modules
+
+from robot.api.deco import keyword, library
 from xoa_driver import testers
-from robot.api.deco import library, keyword, not_keyword
+from xoa_driver.hlfuncs import async_to_sync, mgmt
+
 
 @library(scope="GLOBAL", auto_keywords=False)
 class XOARobot:
@@ -16,12 +13,21 @@ class XOARobot:
     """
 
     @keyword("Connect Chassis")
-    def connect_chassis(self, host: str, username: str = "xoa-robot", password: str = "xena", port: int = 22606, enable_logging: bool = False) -> None:
+    def connect_chassis(
+        self,
+        host: str,
+        username: str = "xoa-robot",
+        password: str = "xena",
+        port: int = 22606,
+        enable_logging: bool = False,
+    ) -> None:
         self.xaw = async_to_sync.XenaAsyncToSyncBridge()
         # check if it starts to work
         while not self.xaw.is_thread_started():
             time.sleep(0.01)
-        self.tester = self.xaw(testers.L23Tester(host=host, username=username, password=password, port=port, enable_logging=enable_logging))
+        self.tester = self.xaw(
+            testers.L23Tester(host=host, username=username, password=password, port=port, enable_logging=enable_logging)
+        )
 
     @keyword("Reserve Chassis")
     def reserve_chassis(self):
@@ -41,7 +47,7 @@ class XOARobot:
         for p in module.ports:
             self.xaw(mgmt.release_ports(ports=[p]))
         self.xaw(mgmt.reserve_modules(modules=[module]))
-    
+
     @keyword("Release Module")
     def release_module(self, port_id: str):
         _mid = int(port_id.split("/")[0])
@@ -83,5 +89,3 @@ class XOARobot:
         port = module.ports.obtain(_pid)
         resp = self.xaw(port.comment.get())
         return resp.comment
-
-

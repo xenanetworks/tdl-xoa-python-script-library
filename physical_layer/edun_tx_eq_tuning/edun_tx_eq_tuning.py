@@ -37,17 +37,17 @@ PASSWORD = "xena"
 
 
 async def edun_tx_tune(
-        chassis_ip: str, 
-        username: str, 
-        serdes_id: int, 
-        port_str: str,
-        tcp_port: int,
-        password: str,) -> None:
+    chassis_ip: str,
+    username: str,
+    serdes_id: int,
+    port_str: str,
+    tcp_port: int,
+    password: str,
+) -> None:
 
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis_ip, username, password=password, tcp_port=tcp_port) as tester_obj:
-
         port_obj = await mgmt.obtain_port_by_id(tester=tester_obj, port_id=port_str)
         if not isinstance(port_obj, ports.Z1600EdunPort):
             logging.info(f"The port {port_str} is not an Edun port")
@@ -56,17 +56,18 @@ async def edun_tx_tune(
 
         # Reserve and reset the port. It is released when the block exits.
         async with reserved_ports(tester_obj, [port_str]) as (port_obj,):
-
             # Read serdes lane count from port
             resp = await port_obj.capabilities.get()
             _serdes_cnt = resp.serdes_count
 
-            if serdes_id+1>_serdes_cnt:
-                logging.info(f"Serdes lane {serdes_id} doesn't exit. There are {_serdes_cnt} serdes lanes on this port.")
+            if serdes_id + 1 > _serdes_cnt:
+                logging.info(
+                    f"Serdes lane {serdes_id} doesn't exit. There are {_serdes_cnt} serdes lanes on this port."
+                )
                 return None
 
             # set using NATIVE
-            
+
             _pre3 = -3
             _pre2 = 2
             _pre = -1
@@ -83,9 +84,13 @@ async def edun_tx_tune(
             if _pre3 > 0 or _pre3 < -12:
                 logging.warning(f"Invalid tap value: pre3={_pre3}. It should be in the range [-12, 0].")
                 return None
-            logging.info(f"Write (native): pre3={_pre3}, pre2={_pre2}, pre={_pre}, main={_main}, post={_post}, post2={_post2}")
-            
-            await port_obj.layer1.serdes[serdes_id].medium.tx.native.set(tap_values=[_pre3, _pre2, _pre, _main, _post, _post2])
+            logging.info(
+                f"Write (native): pre3={_pre3}, pre2={_pre2}, pre={_pre}, main={_main}, post={_post}, post2={_post2}"
+            )
+
+            await port_obj.layer1.serdes[serdes_id].medium.tx.native.set(
+                tap_values=[_pre3, _pre2, _pre, _main, _post, _post2]
+            )
 
 
 async def main() -> None:

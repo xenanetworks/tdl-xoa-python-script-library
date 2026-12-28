@@ -37,11 +37,18 @@ CAPTURED_FILENAME = "capture.pcap"
 CAPTURE_WAIT = 10  # seconds to wait after replay before stopping the capture
 
 
-async def pcap_replay_capture(chassis: str, username: str, replay_file: str, replay_port_str: str, capture_file: str, capture_port_str: str, capture_wait: int) -> None:
+async def pcap_replay_capture(
+    chassis: str,
+    username: str,
+    replay_file: str,
+    replay_port_str: str,
+    capture_file: str,
+    capture_port_str: str,
+    capture_wait: int,
+) -> None:
 
     # create tester object and establish connection using context manager with statement
     async with connect(chassis, username) as tester:
-
         # get replay module object
         replay_module_obj = tester.modules.obtain(int(replay_port_str.split("/")[0]))
         if isinstance(replay_module_obj, modules.E100ChimeraModule):
@@ -55,13 +62,14 @@ async def pcap_replay_capture(chassis: str, username: str, replay_file: str, rep
         # reserve the port objects. They are released when the block exits.
         await mgmt.release_modules(modules=[replay_module_obj, capture_module_obj], should_release_ports=False)
         async with reserved_ports(tester, [replay_port_str, capture_port_str]) as (replay_port_obj, capture_port_obj):
-
             # configure capture trigger criteria
             await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.STOP)
-            await capture_port_obj.capturer.trigger.set(start_criteria=enums.StartTrigger.ON,
-                                            start_criteria_filter=0,
-                                            stop_criteria=enums.StopTrigger.FULL,
-                                            stop_criteria_filter=0)
+            await capture_port_obj.capturer.trigger.set(
+                start_criteria=enums.StartTrigger.ON,
+                start_criteria_filter=0,
+                stop_criteria=enums.StopTrigger.FULL,
+                stop_criteria_filter=0,
+            )
 
             # configure packets to keep
             await capture_port_obj.capturer.keep.set(kind=enums.PacketType.ALL, index=0, byte_count=-1)
@@ -72,7 +80,7 @@ async def pcap_replay_capture(chassis: str, username: str, replay_file: str, rep
             # start replay on the replay port
             packet_list = rdpcap(filename=replay_file, count=-1)
             for i in range(len(packet_list)):
-                pkt_hexstr= Raw(packet_list[i]).load.hex()
+                pkt_hexstr = Raw(packet_list[i]).load.hex()
                 await replay_port_obj.tx_single_pkt.send.set(hex_data=Hex(pkt_hexstr))
                 logging.info(f"Send packet #{i}: {pkt_hexstr}")
 
@@ -109,7 +117,7 @@ async def main() -> None:
         capture_file=CAPTURED_FILENAME,
         capture_port_str=CAPTURE_PORT,
         capture_wait=CAPTURE_WAIT,
-        )
+    )
 
 
 if __name__ == "__main__":

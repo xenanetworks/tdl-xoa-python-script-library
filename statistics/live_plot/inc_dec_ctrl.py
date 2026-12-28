@@ -40,41 +40,43 @@ LOG_FILE = "inc_dec_ctrl.log"
 
 
 async def inc_dec_background_task(
-        port: ports.GenericL23Port,
-        min: int,
-        max: int,
-        interval: float,
-    ) -> None:
-        
-        while True:
-            if min != max:
-                for i in range(min, max):
-                    s = port.streams.obtain(i)
-                    logging.info(f"Enable stream {s.idx} on port {port.kind.module_id}/{port.kind.port_id}")
-                    await s.enable.set_on()
-                    await asyncio.sleep(interval)
-                    
-                for i in reversed(range(min, max)):
-                    s = port.streams.obtain(i)
-                    logging.info(f"Enable stream {s.idx} on port {port.kind.module_id}/{port.kind.port_id}")
-                    await s.enable.set_suppress()
-                    await asyncio.sleep(interval)
-            else:
+    port: ports.GenericL23Port,
+    min: int,
+    max: int,
+    interval: float,
+) -> None:
+
+    while True:
+        if min != max:
+            for i in range(min, max):
+                s = port.streams.obtain(i)
+                logging.info(f"Enable stream {s.idx} on port {port.kind.module_id}/{port.kind.port_id}")
+                await s.enable.set_on()
                 await asyncio.sleep(interval)
 
-#---------------------------
+            for i in reversed(range(min, max)):
+                s = port.streams.obtain(i)
+                logging.info(f"Enable stream {s.idx} on port {port.kind.module_id}/{port.kind.port_id}")
+                await s.enable.set_suppress()
+                await asyncio.sleep(interval)
+        else:
+            await asyncio.sleep(interval)
+
+
+# ---------------------------
 # inc_dec_ctrl
-#---------------------------
+# ---------------------------
 async def inc_dec_ctrl(
-        chassis: str,
-        username: str,
-        tx_port_str_1: str,
-        tx_port_1_min: int,
-        tx_port_1_max: int,
-        tx_port_2_min: int,
-        tx_port_2_max: int,
-        tx_port_str_2: str,
-        interval: float) -> None:
+    chassis: str,
+    username: str,
+    tx_port_str_1: str,
+    tx_port_1_min: int,
+    tx_port_1_max: int,
+    tx_port_2_min: int,
+    tx_port_2_max: int,
+    tx_port_str_2: str,
+    interval: float,
+) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
@@ -90,11 +92,11 @@ async def inc_dec_ctrl(
         _mid_tx_2 = int(tx_port_str_2.split("/")[0])
         _pid_tx_2 = int(tx_port_str_2.split("/")[1])
         tx_module_obj_2 = tester.modules.obtain(_mid_tx_2)
-        
+
         if isinstance(tx_module_obj_1, modules.E100ChimeraModule) or isinstance(tx_module_obj_1, modules.Z10OdinModule):
             logging.info(f"Module {_mid_tx_1} must not be Chimera or Odin")
             return None
-        
+
         if isinstance(tx_module_obj_2, modules.E100ChimeraModule) or isinstance(tx_module_obj_2, modules.Z10OdinModule):
             logging.info(f"Module {_mid_tx_2} must not be Chimera or Odin")
             return None
@@ -126,7 +128,7 @@ async def inc_dec_ctrl(
         for i in range(tx_port_1_min):
             s = tx_port_obj_1.streams.obtain(i)
             await s.enable.set_on()
-        logging.info(f"Suppress {len(tx_port_obj_1.streams)-tx_port_1_min} streams on Port {tx_port_str_1}")
+        logging.info(f"Suppress {len(tx_port_obj_1.streams) - tx_port_1_min} streams on Port {tx_port_str_1}")
         for i in range(tx_port_1_min, len(tx_port_obj_1.streams)):
             s = tx_port_obj_1.streams.obtain(i)
             await s.enable.set_suppress()
@@ -135,7 +137,7 @@ async def inc_dec_ctrl(
         for i in range(tx_port_2_min):
             s = tx_port_obj_2.streams.obtain(i)
             await s.enable.set_on()
-        logging.info(f"Suppress {len(tx_port_obj_2.streams)-tx_port_2_min} streams on Port {tx_port_str_2}")    
+        logging.info(f"Suppress {len(tx_port_obj_2.streams) - tx_port_2_min} streams on Port {tx_port_str_2}")
         for i in range(tx_port_2_min, len(tx_port_obj_2.streams)):
             s = tx_port_obj_2.streams.obtain(i)
             await s.enable.set_suppress()
@@ -166,7 +168,7 @@ async def main() -> None:
         tx_port_2_min=TX_PORT_2_MIN,
         tx_port_2_max=TX_PORT_2_MAX,
         interval=INTERVAL,
-        )
+    )
 
 
 if __name__ == "__main__":

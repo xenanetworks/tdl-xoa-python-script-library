@@ -81,12 +81,10 @@ async def port_filter(chassis: str, username: str, port_str1: str, port_str2: st
             ip = headers.IPV4()
             ip.src = "1.1.1.1"
             ip.dst = "2.2.2.2"
-            await stream.packet.header.protocol.set(segments=[
-                    enums.ProtocolOption.ETHERNET,
-                    enums.ProtocolOption.VLAN,
-                    enums.ProtocolOption.IP
-                ])
-            await stream.packet.header.data.set(Hex(str(eth)+str(vlan)+str(ip)))
+            await stream.packet.header.protocol.set(
+                segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN, enums.ProtocolOption.IP]
+            )
+            await stream.packet.header.data.set(Hex(str(eth) + str(vlan) + str(ip)))
 
             #### Configure RX Port ####
             await utils.apply(
@@ -98,10 +96,12 @@ async def port_filter(chassis: str, username: str, port_str1: str, port_str2: st
             # Configure match term on the RX port
             await rx_port.match_terms.create()
             match_term = rx_port.match_terms.obtain(0)
-            await match_term.protocol.set(segments=[
+            await match_term.protocol.set(
+                segments=[
                     enums.ProtocolOption.ETHERNET,
                     enums.ProtocolOption.VLAN,
-                ])
+                ]
+            )
             await match_term.position.set(byte_offset=14)  # on VLAN
             await match_term.match.set(mask=Hex("0FFF000000000000"), value=Hex("0064000000000000"))
 
@@ -114,14 +114,11 @@ async def port_filter(chassis: str, username: str, port_str1: str, port_str2: st
             await rx_port.filters.create()
             filter = rx_port.filters.obtain(0)
             await filter.comment.set(comment="VLAN 100")
-            await filter.condition.set(0,0,0,0,1,0)
+            await filter.condition.set(0, 0, 0, 0, 1, 0)
             await filter.enable.set_on()
 
             #### Batch clear statistics ####
-            await asyncio.gather(
-                tx_port.statistics.tx.clear.set(),
-                tx_port.statistics.rx.clear.set()
-            )
+            await asyncio.gather(tx_port.statistics.tx.clear.set(), tx_port.statistics.rx.clear.set())
 
             # Start traffic on the TX port
             await tx_port.traffic.state.set_start()
@@ -156,11 +153,11 @@ async def port_filter(chassis: str, username: str, port_str1: str, port_str2: st
 
                 tx_bps_l2 = resp1.bit_count_last_sec
                 tx_fps = resp1.packet_count_last_sec
-                tx_bps_l1 = tx_fps*(tx_ifg+tx_frame_size)*8
+                tx_bps_l1 = tx_fps * (tx_ifg + tx_frame_size) * 8
                 tx_byte = resp1.byte_count_since_cleared
                 tx_pkt = resp1.packet_count_since_cleared
 
-                print("*"*(i+1))
+                print("*" * (i + 1))
                 print(f"TX bits per second (L1): {tx_bps_l1} bps")
                 print(f"TX bits per second (L2): {tx_bps_l2} bps")
                 print(f"TX frames per second: {tx_fps} fps")
@@ -169,7 +166,7 @@ async def port_filter(chassis: str, username: str, port_str1: str, port_str2: st
 
                 rx_bps_l2 = resp2.bit_count_last_sec
                 rx_fps = resp2.packet_count_last_sec
-                rx_bps_l1 = rx_fps*rx_ifg*8 + rx_bps_l2
+                rx_bps_l1 = rx_fps * rx_ifg * 8 + rx_bps_l2
                 rx_byte = resp2.byte_count_since_cleared
                 rx_pkt = resp2.packet_count_since_cleared
 
@@ -181,7 +178,7 @@ async def port_filter(chassis: str, username: str, port_str1: str, port_str2: st
 
                 rx_filtered_bps_l2 = resp3.bit_count_last_sec
                 rx_filtered_fps = resp3.packet_count_last_sec
-                rx_filtered_bps_l1 = rx_filtered_fps*rx_ifg*8 + rx_filtered_bps_l2
+                rx_filtered_bps_l1 = rx_filtered_fps * rx_ifg * 8 + rx_filtered_bps_l2
                 rx_filtered_byte = resp3.byte_count_since_cleared
                 rx_filtered_pkt = resp3.packet_count_since_cleared
 

@@ -43,7 +43,6 @@ async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_
     async with connect(chassis, username) as tester_obj:
         module_port_list = []
         for port_str in port_list_str:
-
             # Access module index 0 on the tester
             mid = int(port_str.split("/")[0])
             module_port_list.append(mid)
@@ -52,7 +51,7 @@ async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_
 
             module_obj = tester_obj.modules.obtain(mid)
             if isinstance(module_obj, modules.E100ChimeraModule):
-                return None # commands which used in this example are not supported by Chimera Module
+                return None  # commands which used in this example are not supported by Chimera Module
 
             # Get the port on module as TX port
             tx_port = module_obj.ports.obtain(pid)
@@ -68,7 +67,9 @@ async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_
 
         _delta_day = c_time // 86400
         _delta_sec = c_time % 86400
-        time_now_gmt = datetime.datetime(2010, 1, 1, 0, 0, 0, 0) + datetime.timedelta(days=_delta_day, seconds=_delta_sec)
+        time_now_gmt = datetime.datetime(2010, 1, 1, 0, 0, 0, 0) + datetime.timedelta(
+            days=_delta_day, seconds=_delta_sec
+        )
         logging.info(f"{'Now (GMT):':<20}{time_now_gmt}")
 
         scheduled_datetime_gmt = convert(tod_chassis_gmt)
@@ -78,21 +79,18 @@ async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_
         delta_sec = int(delta.total_seconds())
         logging.info(f"{'Delta (sec)':<20}{delta_sec}")
 
-        c_trafficsync_time = c_time + delta_sec # Convert the time difference to C_TIME format
+        c_trafficsync_time = c_time + delta_sec  # Convert the time difference to C_TIME format
         logging.info(f"{'New C_TIME:':<20}{c_trafficsync_time}")
 
         # Start the traffic
-        await tester_obj.traffic_sync.set(on_off=enums.OnOff.ON, timestamp=c_trafficsync_time, module_ports=module_port_list)
+        await tester_obj.traffic_sync.set(
+            on_off=enums.OnOff.ON, timestamp=c_trafficsync_time, module_ports=module_port_list
+        )
 
 
 async def main() -> None:
     setup_logging(log_file=LOG_FILE)
-    await gps_tod(
-        chassis=CHASSIS_IP,
-        username=USERNAME,
-        port_list_str=PORT_LIST,
-        tod_chassis_gmt=TOD_GMT
-    )
+    await gps_tod(chassis=CHASSIS_IP, username=USERNAME, port_list_str=PORT_LIST, tod_chassis_gmt=TOD_GMT)
 
 
 if __name__ == "__main__":

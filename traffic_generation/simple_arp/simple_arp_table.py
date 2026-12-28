@@ -36,17 +36,15 @@ async def simple_arp_table(chassis: str, username: str, port_str: str) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access the module on the tester
         _mid = int(port_str.split("/")[0])
         module = tester.modules.obtain(_mid)
 
         if isinstance(module, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         # Forcibly reserve the TX port and reset it. It is released when the block exits.
         async with reserved_ports(tester, [port_str]) as (port,):
-
             await asyncio.sleep(5)
 
             # Configure the port with minimal necessary settings after reset
@@ -56,13 +54,13 @@ async def simple_arp_table(chassis: str, username: str, port_str: str) -> None:
             await port.net_config.ipv4.arp_reply.set_on()
             await port.net_config.ipv4.ping_reply.set_on()
             # Configure ARP table entry list
-            arp_table_entry_list=[]
+            arp_table_entry_list = []
             arp_table_entry = ArpEntry(
-                    ipv4_address=IPv4Address("1.1.1.1"),
-                    prefix=24,
-                    patched_mac=enums.OnOff.OFF,
-                    mac_address=Hex("010101010101")
-                    )
+                ipv4_address=IPv4Address("1.1.1.1"),
+                prefix=24,
+                patched_mac=enums.OnOff.OFF,
+                mac_address=Hex("010101010101"),
+            )
             arp_table_entry_list.append(arp_table_entry)
             # set ARP table for Port
             await port.arp_rx_table.set(entries=arp_table_entry_list)

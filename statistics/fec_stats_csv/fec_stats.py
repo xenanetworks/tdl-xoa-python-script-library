@@ -36,14 +36,13 @@ PORT = "3/1"
 CSV_FILE = "fec_stats.csv"
 
 
-#---------------------------
+# ---------------------------
 # fec_stats
-#---------------------------
+# ---------------------------
 async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access module on the tester
         _mid = int(port_str.split("/")[0])
         module_obj = tester.modules.obtain(_mid)
@@ -59,7 +58,6 @@ async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -
         # Forcibly reserve the port and reset it. It is released when the block exits.
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
         async with reserved_ports(tester, [port_str]) as (port_obj,):
-
             await asyncio.sleep(5)
 
             # set FEC mode on
@@ -71,7 +69,7 @@ async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -
             field = ["time"]
             for i in range(n):
                 field.append(f"FEC Blocks (Symbol Errors = {i})")
-            field.append(f"FEC Blocks (Symbol Errors > {n-1})")
+            field.append(f"FEC Blocks (Symbol Errors > {n - 1})")
             field.append("total_rx_bit_count")
             field.append("total_rx_codeword_count")
             field.append("total_corrected_codeword_count")
@@ -80,7 +78,7 @@ async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -
             field.append("total_pre_fec_ber")
             field.append("total_post_fec_ber")
 
-            with open(csv_file, 'w', newline='') as file:
+            with open(csv_file, "w", newline="") as file:
                 writer = csv.writer(file)
                 writer.writerow(field)
                 while True:
@@ -88,7 +86,7 @@ async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -
                     dat.append(time.time())
                     _total_status, _fec_status = await utils.apply(
                         port_obj.layer1.pcs.fec_symbol_status.total_status.get(),
-                        port_obj.layer1.pcs.fec_symbol_status.fec_status.get()
+                        port_obj.layer1.pcs.fec_symbol_status.fec_status.get(),
                     )
                     logging.info(f"{_fec_status.data_count}")
                     logging.info(f"{_fec_status.stats}")
@@ -97,7 +95,7 @@ async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -
                     for i in range(n):
                         dat.append(_fec_status.stats[i])
                         logging.info(f"FEC Blocks (Symbol Errors = {i}): {_fec_status.stats[i]}")
-                    logging.info(f"FEC Blocks (Symbol Errors > {n-1}): {_fec_status.stats[n]}")
+                    logging.info(f"FEC Blocks (Symbol Errors > {n - 1}): {_fec_status.stats[n]}")
                     dat.append(_fec_status.stats[n])
                     dat.append(_total_status.total_rx_bit_count)
                     dat.append(_total_status.total_rx_codeword_count)
@@ -107,29 +105,31 @@ async def fec_stats(chassis: str, username: str, port_str: str, csv_file: str) -
                     if _total_status.total_pre_fec_ber == 0:
                         dat.append(0)
                     else:
-                        dat.append(abs(1/_total_status.total_pre_fec_ber))
+                        dat.append(abs(1 / _total_status.total_pre_fec_ber))
                     if _total_status.total_post_fec_ber == 0:
                         dat.append(0)
                     else:
-                        dat.append(abs(1/_total_status.total_post_fec_ber))
+                        dat.append(abs(1 / _total_status.total_post_fec_ber))
                     writer.writerow(dat)
                     logging.info(f"total_rx_bit_count: {_total_status.total_rx_bit_count}")
                     logging.info(f"total_rx_codeword_count: {_total_status.total_rx_codeword_count}")
                     logging.info(f"total_corrected_codeword_count: {_total_status.total_corrected_codeword_count}")
-                    logging.info(f"total_uncorrectable_codeword_count: {_total_status.total_uncorrectable_codeword_count}")
+                    logging.info(
+                        f"total_uncorrectable_codeword_count: {_total_status.total_uncorrectable_codeword_count}"
+                    )
                     logging.info(f"total_corrected_symbol_count: {_total_status.total_corrected_symbol_count}")
                     if _total_status.total_pre_fec_ber == 0:
                         logging.info("total_pre_fec_ber: 0")
                     elif _total_status.total_pre_fec_ber == -1:
                         logging.info("total_pre_fec_ber: N/A")
                     else:
-                        logging.info(f"total_pre_fec_ber: {abs(1/_total_status.total_pre_fec_ber)}")
+                        logging.info(f"total_pre_fec_ber: {abs(1 / _total_status.total_pre_fec_ber)}")
                     if _total_status.total_post_fec_ber == 0:
                         logging.info("total_post_fec_ber: 0")
                     elif _total_status.total_post_fec_ber == 0:
                         logging.info("total_post_fec_ber: N/A")
                     else:
-                        logging.info(f"total_post_fec_ber: {abs(1/_total_status.total_post_fec_ber)}")
+                        logging.info(f"total_post_fec_ber: {abs(1 / _total_status.total_post_fec_ber)}")
                     await asyncio.sleep(1)
 
 

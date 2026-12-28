@@ -2,8 +2,8 @@
 #
 #        Z800 FREYA - FROM ANLT INTO TRAFFIC GENERATION
 #
-# This script show you how to starts AN/LT and upon successful 
-# completion of LT, creates a single x ms link flap. 
+# This script show you how to starts AN/LT and upon successful
+# completion of LT, creates a single x ms link flap.
 #
 ################################################################
 
@@ -31,21 +31,23 @@ PRINT_COMMUNICATION_TRACE = False
 TEST_PORT = "3/0"
 
 
-#---------------------------
+# ---------------------------
 # anlt_to_trafficgen
-#---------------------------
+# ---------------------------
 async def anlt_to_trafficgen(
-        chassis_ip: str, 
-        username: str,
-        port_str: str,
-        tcp_port: int = 22606,
-        password: str = "xena",
-        print_communication_trace: bool = False,) -> None:
+    chassis_ip: str,
+    username: str,
+    port_str: str,
+    tcp_port: int = 22606,
+    password: str = "xena",
+    print_communication_trace: bool = False,
+) -> None:
 
     # Establish connection to a Xena tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
-    async with connect(chassis_ip, username, password=password, tcp_port=tcp_port, enable_logging=print_communication_trace) as tester:
-
+    async with connect(
+        chassis_ip, username, password=password, tcp_port=tcp_port, enable_logging=print_communication_trace
+    ) as tester:
         # Access module
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
@@ -60,7 +62,7 @@ async def anlt_to_trafficgen(
 
         await mgmt.reserve_ports([port_obj], reset=True)
         logging.info(f"Port {port_obj.kind.module_id}/{port_obj.kind.port_id} is reserved")
-        
+
         logging.info(f"Port {port_obj.kind.module_id}/{port_obj.kind.port_id} is reset")
 
         # Read serdes lane count from port
@@ -80,7 +82,9 @@ async def anlt_to_trafficgen(
         await port_obj.layer1.anlt.an.set_empty_np(enable=True)
         logging.info("  Disable Empty NP for Autoneg")
         # Enable LT timeout & out-of-sync preset to IEEE
-        await port_obj.layer1.anlt.lt_config.set(oos_preset=enums.FreyaOutOfSyncPreset.IEEE, timeout_mode=enums.TimeoutMode.DEFAULT)
+        await port_obj.layer1.anlt.lt_config.set(
+            oos_preset=enums.FreyaOutOfSyncPreset.IEEE, timeout_mode=enums.TimeoutMode.DEFAULT
+        )
         logging.info("  Enable LT timeout & Set out-of-sync preset to IEEE")
         # Check port's supported technology abilities
         resp = await port_obj.layer1.anlt.an.abilities.get()
@@ -93,9 +97,7 @@ async def anlt_to_trafficgen(
         _supported_pause = resp.pause_modes_supported
         # Configure AUTONEG advertised technology abilities
         await port_obj.layer1.anlt.an.advertise.set(
-            tech_abilities=_supported_ta,
-            fec_abilities=_supported_fec,
-            pause_mode=_supported_pause
+            tech_abilities=_supported_ta, fec_abilities=_supported_fec, pause_mode=_supported_pause
         )
         logging.info("  Configure AUTONEG advertised technology abilities, FEC capabilities and PAUSE modes")
 
@@ -110,13 +112,13 @@ async def anlt_to_trafficgen(
         while True:
             resp = await port_obj.layer1.anlt.an.results.get()
             if resp.autoneg_state == enums.AutoNegStatus.AN_GOOD:
-                logging.info(f"AN_GOOD detected after {_timeout*_interval} seconds")
+                logging.info(f"AN_GOOD detected after {_timeout * _interval} seconds")
                 break
             else:
                 await asyncio.sleep(_interval)
                 _timeout += 1
                 if _timeout == _max_timeout:
-                    logging.info(f"AN_GOOD not detected after {_max_timeout*_interval} seconds. Abort")
+                    logging.info(f"AN_GOOD not detected after {_max_timeout * _interval} seconds. Abort")
                     await abort_anlt(port_obj)
                     return None
 
@@ -134,11 +136,11 @@ async def anlt_to_trafficgen(
                 await asyncio.sleep(_interval)
                 _timeout += 1
                 if _timeout == _max_timeout:
-                    logging.info(f"Link Training unsuccessful after {_max_timeout*_interval} seconds. Abort")
+                    logging.info(f"Link Training unsuccessful after {_max_timeout * _interval} seconds. Abort")
                     await abort_anlt(port_obj)
                     return None
             else:
-                logging.info(f"Link Training successful after {_timeout*_interval} seconds")
+                logging.info(f"Link Training successful after {_timeout * _interval} seconds")
                 break
 
         # Turn off ANLT
@@ -149,25 +151,30 @@ async def anlt_to_trafficgen(
         _downtime_ms = 10
         _uptime_ms = 10
         _repeat = 1
-        await port_obj.layer1.impairment.link_flap.params.set(duration=_downtime_ms, period=_downtime_ms+_uptime_ms, repetition=_repeat)
+        await port_obj.layer1.impairment.link_flap.params.set(
+            duration=_downtime_ms, period=_downtime_ms + _uptime_ms, repetition=_repeat
+        )
         await port_obj.layer1.impairment.link_flap.enable.set_on()
-        logging.info(f"Link flap ({_downtime_ms}ms down/{_uptime_ms}ms up) started on port {port_obj.kind.module_id}/{port_obj.kind.port_id}")
+        logging.info(
+            f"Link flap ({_downtime_ms}ms down/{_uptime_ms}ms up) started on port {port_obj.kind.module_id}/{port_obj.kind.port_id}"
+        )
 
 
-#---------------------------
+# ---------------------------
 # abort_anlt
-#---------------------------
+# ---------------------------
 async def abort_anlt(port_obj: ports.Z800FreyaPort):
     await port_obj.layer1.anlt.ctrl.disable_anlt()
+
 
 # Autoneg technology abilities enums
 class AutonegTechAbilities(Flag):
     _800G_ETC_CR8_KR8 = 0x0000000020000000
     _400G_ETC_CR8_KR8 = 0x0000000010000000
-    _50G_ETC_CR2 =      0x0000000008000000
-    _50G_ETC_KR2 =      0x0000000004000000
-    _25G_ETC_CR =       0x0000000002000000
-    _25G_ETC_KR =       0x0000000001000000
+    _50G_ETC_CR2 = 0x0000000008000000
+    _50G_ETC_KR2 = 0x0000000004000000
+    _25G_ETC_CR = 0x0000000002000000
+    _25G_ETC_KR = 0x0000000001000000
     _1P6TBASE_CR8_KR8 = 0x0000000000800000
     _800GBASE_CR4_KR4 = 0x0000000000400000
     _400GBASE_CR2_KR2 = 0x0000000000200000
@@ -178,20 +185,20 @@ class AutonegTechAbilities(Flag):
     _100GBASE_CR1_KR1 = 0x0000000000010000
     _200GBASE_CR4_KR4 = 0x0000000000008000
     _100GBASE_CR2_KR2 = 0x0000000000004000
-    _50GBASE_CR_KR =    0x0000000000002000
-    _5GBASE_KR =        0x0000000000001000
-    _2P5GBASE_KX =      0x0000000000000800
-    _25GBASE_CR_KR =    0x0000000000000400
-    _25GBASE_CRS_KRS =  0x0000000000000200
-    _100GBASE_CR4 =     0x0000000000000100
-    _100GBASE_KR4 =     0x0000000000000080
-    _100GBASE_KP4 =     0x0000000000000040
-    _100GBASE_CR10 =    0x0000000000000020
-    _40GBASE_CR4 =      0x0000000000000010
-    _40GBASE_KR4 =      0x0000000000000008
-    _10GBASE_KR =       0x0000000000000004
-    _10GBASE_KX4 =      0x0000000000000002
-    _1000BASE_KX =      0x0000000000000001
+    _50GBASE_CR_KR = 0x0000000000002000
+    _5GBASE_KR = 0x0000000000001000
+    _2P5GBASE_KX = 0x0000000000000800
+    _25GBASE_CR_KR = 0x0000000000000400
+    _25GBASE_CRS_KRS = 0x0000000000000200
+    _100GBASE_CR4 = 0x0000000000000100
+    _100GBASE_KR4 = 0x0000000000000080
+    _100GBASE_KP4 = 0x0000000000000040
+    _100GBASE_CR10 = 0x0000000000000020
+    _40GBASE_CR4 = 0x0000000000000010
+    _40GBASE_KR4 = 0x0000000000000008
+    _10GBASE_KR = 0x0000000000000004
+    _10GBASE_KX4 = 0x0000000000000002
+    _1000BASE_KX = 0x0000000000000001
 
 
 async def main() -> None:

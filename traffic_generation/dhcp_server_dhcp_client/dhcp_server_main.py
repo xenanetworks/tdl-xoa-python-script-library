@@ -36,10 +36,10 @@ PORT = "1/3"
 
 def dhcp_config() -> DHCPServerConfiguration:
     configuration = DHCPServerConfiguration()
-    configuration.debug = lambda msg: print(msg) # type: ignore
-    configuration.network = '192.168.0.0'
-    configuration.broadcast_address = '192.168.255.255'
-    configuration.subnet_mask = '255.255.0.0'
+    configuration.debug = lambda msg: print(msg)  # type: ignore
+    configuration.network = "192.168.0.0"
+    configuration.broadcast_address = "192.168.255.255"
+    configuration.subnet_mask = "255.255.0.0"
     configuration.server_identifier = "192.168.10.1"
     configuration.ip_address_lease_time = 600
     # configuration.router = ["192.168.0.1"]
@@ -50,7 +50,6 @@ def dhcp_config() -> DHCPServerConfiguration:
 async def run_dhcp_server_service(chassis: str, username: str, password: str, port_str: str) -> None:
     # connecting to chassis
     async with connect(chassis, username, password=password) as tester:
-
         module_id, port_id = (int(x) for x in port_str.split("/"))
         module_obj = tester.modules.obtain(module_id)
         port_obj = module_obj.ports.obtain(port_id)

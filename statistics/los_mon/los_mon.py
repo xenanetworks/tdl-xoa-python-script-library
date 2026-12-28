@@ -32,21 +32,20 @@ BYTE_LOS_FLAG_TX = 136  # Latched Tx LOS flags (not used by this example)
 BYTE_LOS_FLAG_RX = 147  # Latched Rx LOS flags
 
 
-#---------------------------
+# ---------------------------
 # rx_los_mon
-#---------------------------
+# ---------------------------
 async def rx_los_mon(chassis: str, username: str, port_str: str, poll_interval: float) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access module index 0 on the tester
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
         module_obj = tester.modules.obtain(_mid)
 
         if isinstance(module_obj, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         # Get the port on module as TX port
         port_obj = module_obj.ports.obtain(_pid)
@@ -61,11 +60,11 @@ async def rx_los_mon(chassis: str, username: str, port_str: str, poll_interval: 
         resp = await port_obj.transceiver.access_rw_seq(page_address=0x01, register_address=124, byte_count=1).get()
         print(resp.value)
         banks_supported_field = int(resp.value, 16) & 0x03
-        if banks_supported_field == 0x00: # 00b: Bank 0 supported (8 lanes)
+        if banks_supported_field == 0x00:  # 00b: Bank 0 supported (8 lanes)
             banks_supported = 1
-        elif banks_supported_field == 0x01: # 01b: Banks 0 and 1 supported (16 lanes)
+        elif banks_supported_field == 0x01:  # 01b: Banks 0 and 1 supported (16 lanes)
             banks_supported = 2
-        elif banks_supported_field == 0x02: # 10b: Banks 0-3 supported (32 lanes)
+        elif banks_supported_field == 0x02:  # 10b: Banks 0-3 supported (32 lanes)
             banks_supported = 4
         else:
             banks_supported = 0
@@ -76,11 +75,12 @@ async def rx_los_mon(chassis: str, username: str, port_str: str, poll_interval: 
         while True:
             for _bank in range(banks_supported):
                 resp = await port_obj.transceiver.access_rw_seq_bank(
-                    bank_address=_bank, 
-                    page_address=PAGE_LANE_SPECIFIC_OUTPUT_STATUS, 
-                    register_address=BYTE_LOS_FLAG_RX, 
-                    byte_count=1).get()
-                out = [1 if int(resp.value, 16) & (1 << (8-1-n)) else 0 for n in range(8)]
+                    bank_address=_bank,
+                    page_address=PAGE_LANE_SPECIFIC_OUTPUT_STATUS,
+                    register_address=BYTE_LOS_FLAG_RX,
+                    byte_count=1,
+                ).get()
+                out = [1 if int(resp.value, 16) & (1 << (8 - 1 - n)) else 0 for n in range(8)]
                 print(f"{i} {resp.value} - {out}")
                 i += 1
             await asyncio.sleep(poll_interval)

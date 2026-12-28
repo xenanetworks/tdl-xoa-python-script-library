@@ -43,7 +43,7 @@ async def dhcp_stream(chassis: str, username: str, port_str: str) -> None:
                 port_obj.comment.set(comment="my tx port"),
                 port_obj.interframe_gap.set(min_byte_count=20),
                 port_obj.loopback.set(mode=enums.LoopbackMode.NONE),
-                port_obj.max_header_length.set(max_header_length=512)
+                port_obj.max_header_length.set(max_header_length=512),
             )
 
             # Create a stream on the tx port
@@ -57,7 +57,7 @@ async def dhcp_stream(chassis: str, username: str, port_str: str) -> None:
                 stream.tpld_id.set(test_payload_identifier=-1),
                 stream.enable.set_on(),
                 stream.comment.set(comment="my stream"),
-                stream.rate.fraction.set(1_000_000), # this is ppm
+                stream.rate.fraction.set(1_000_000),  # this is ppm
                 stream.packet.length.set(length_type=enums.LengthType.FIXED, min_val=314, max_val=314),
                 stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00")),
             )
@@ -88,16 +88,30 @@ async def dhcp_stream(chassis: str, username: str, port_str: str) -> None:
             dhcp_option_2.client_mac = "aaaa.aaaa.aaaa"
             dhcp_option_3 = headers.DHCPOptionRequestedIP()
             dhcp_option_4 = headers.DHCPOptionParamRequestList()
-            dhcp_option_4.req_list = [1,3,6,42]
+            dhcp_option_4.req_list = [1, 3, 6, 42]
             dhcp_option_5 = headers.DHCPOptionEnd()
 
-            await stream.packet.header.protocol.set(segments=[
+            await stream.packet.header.protocol.set(
+                segments=[
                     enums.ProtocolOption.ETHERNET,
                     enums.ProtocolOption.IP,
                     enums.ProtocolOption.UDP,
                     enums.ProtocolOption.DHCPV4,
-                ])
-            await stream.packet.header.data.set(Hex(str(eth)+str(ip)+str(udp)+str(dhcp)+str(dhcp_option_1)+str(dhcp_option_2)+str(dhcp_option_3)+str(dhcp_option_4)+str(dhcp_option_5)))
+                ]
+            )
+            await stream.packet.header.data.set(
+                Hex(
+                    str(eth)
+                    + str(ip)
+                    + str(udp)
+                    + str(dhcp)
+                    + str(dhcp_option_1)
+                    + str(dhcp_option_2)
+                    + str(dhcp_option_3)
+                    + str(dhcp_option_4)
+                    + str(dhcp_option_5)
+                )
+            )
 
 
 async def main() -> None:

@@ -36,9 +36,9 @@ USERNAME = "XOA"
 TRAFFIC_DURATION = 10
 COOL_DOWN = 2
 
-#---------------------------
+# ---------------------------
 # MODULE PORT TRAFFIC CONFIG
-#---------------------------
+# ---------------------------
 CONFIG_DATA = [
     {
         "mid": 4,
@@ -66,7 +66,7 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "1234432156788765ABCDDCBAFFFFEEEE1221",
-                        "tpld id": 0
+                        "tpld id": 0,
                     },
                     {
                         "src mac": "0000.0A00.0003",
@@ -80,9 +80,9 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFF0000",
-                        "tpld id": 1
-                    }
-                ]
+                        "tpld id": 1,
+                    },
+                ],
             },
             {
                 "pid": 1,
@@ -102,7 +102,7 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFF0000FFFFEEEE",
-                        "tpld id": 2
+                        "tpld id": 2,
                     },
                     {
                         "src mac": "0000.0B00.0003",
@@ -116,7 +116,7 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFF1234",
-                        "tpld id": 3
+                        "tpld id": 3,
                     },
                     {
                         "src mac": "0000.0B00.0004",
@@ -130,11 +130,11 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFF00000000",
-                        "tpld id": 4
-                    }
-                ]
-            }
-        ]
+                        "tpld id": 4,
+                    },
+                ],
+            },
+        ],
     },
     {
         "mid": 8,
@@ -162,7 +162,7 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFF00001122",
-                        "tpld id": 5
+                        "tpld id": 5,
                     },
                     {
                         "src mac": "00000D000003",
@@ -176,9 +176,9 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFF0000AABB",
-                        "tpld id": 6
-                    }
-                ]
+                        "tpld id": 6,
+                    },
+                ],
             },
             {
                 "pid": 1,
@@ -198,7 +198,7 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "FFFFEEEE",
-                        "tpld id": 7
+                        "tpld id": 7,
                     },
                     {
                         "src mac": "00000F000003",
@@ -212,7 +212,7 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "DEAD",
-                        "tpld id": 8
+                        "tpld id": 8,
                     },
                     {
                         "src mac": "000010000004",
@@ -226,25 +226,24 @@ CONFIG_DATA = [
                         "stream rate fps": 10000,
                         "frame count": -1,
                         "payload pattern": "DAED",
-                        "tpld id": 9
-                    }
-                ]
-            }
-        ]
+                        "tpld id": 9,
+                    },
+                ],
+            },
+        ],
     },
 ]
 
 
-#---------------------------
+# ---------------------------
 # thor_ppm_anlt_stream
-#---------------------------
+# ---------------------------
 async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_down: int) -> None:
     logging.info("==================================")
     logging.info(f"{'START'}")
     logging.info("==================================")
     # create tester instance and establish connection
     async with connect(chassis, username) as tester:
-
         logging.info("==================================")
         logging.info(f"{'MODULE MEDIA CONFIG'}")
         logging.info("==================================")
@@ -256,7 +255,7 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
 
             if not isinstance(module, modules.Z400ThorModule):
                 logging.info(f"Module {mid} is not a Thor module")
-                return None # commands which used in this example are not supported by Chimera Module
+                return None  # commands which used in this example are not supported by Chimera Module
 
             # reserve module
             logging.info(f"Reserve Module {mid}")
@@ -267,8 +266,10 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
             module_config = m_item["media"]
             port_count = m_item["port count"]
             port_speed = m_item["port speed"]
-            
-            await mgmt.set_module_config(module=module, media=module_config, port_count=port_count, port_speed=port_speed)
+
+            await mgmt.set_module_config(
+                module=module, media=module_config, port_count=port_count, port_speed=port_speed
+            )
 
             logging.info("==================================")
             logging.info(f"{'MODULE CLOCK CONFIG'}")
@@ -277,10 +278,10 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
             timing_source = m_item["timing source"]
             local_clock_adjustment_ppm = m_item["local clock adjustment ppm"]
             await module.timing.source.set(source=timing_source)
-            await module.timing.clock_local_adjust.set(ppb=local_clock_adjustment_ppm*1000)
+            await module.timing.clock_local_adjust.set(ppb=local_clock_adjustment_ppm * 1000)
             logging.info(f"Module {mid}'s timing source: {timing_source.name}")
             logging.info(f"Module {mid}'s local clock adjustment: {local_clock_adjustment_ppm} ppm")
-        
+
         logging.info("==================================")
         logging.info(f"{'PORT CONFIG'}")
         logging.info("==================================")
@@ -295,7 +296,7 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
 
             if not isinstance(module, modules.Z400ThorModule):
                 logging.info(f"Module {mid} is not a Thor module")
-                return None # commands which used in this example are not supported by Chimera Module
+                return None  # commands which used in this example are not supported by Chimera Module
 
             # reserve module
             await mgmt.reserve_modules(modules=[module], force=True)
@@ -305,9 +306,8 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                 pid = p_item["pid"]
                 port = module.ports.obtain(pid)
                 _port_object_list.append(port)
-                
+
                 await mgmt.reserve_ports(ports=[port], force=True, reset=True)
-                
 
                 await asyncio.sleep(5)
 
@@ -326,54 +326,56 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                 should_an = p_item["autoneg"]
                 should_lt = p_item["link training"]
                 logging.info(f"{mid}/{pid}: Autoneg: {should_an}, Link Training: {should_lt}")
-                
-                if should_an == True and should_lt == True:
+
+                if should_an and should_lt:
                     await port.layer1.anlt.lt.settings.set(
                         mode=enums.LinkTrainingMode.START_AFTER_AUTONEG,
                         pam4_frame_size=enums.PAM4FrameSize.P16K_FRAME,
                         nrz_pam4_init_cond=enums.LinkTrainingInitCondition.NO_INIT,
                         nrz_preset=enums.NRZPreset.NRZ_NO_PRESET,
-                        timeout_mode=enums.TimeoutMode.DEFAULT
+                        timeout_mode=enums.TimeoutMode.DEFAULT,
                     )
                     await port.layer1.anlt.an.settings.set(
-                        mode=enums.AutoNegMode.ANEG_ON, 
-                        tec_ability=Hex("0x0000000000000000"), 
-                        fec_capable=Hex("0x00"), 
+                        mode=enums.AutoNegMode.ANEG_ON,
+                        tec_ability=Hex("0x0000000000000000"),
+                        fec_capable=Hex("0x00"),
                         fec_requested=Hex("0x00"),
-                        pause_mode=Hex("0x00")
+                        pause_mode=Hex("0x00"),
                     )
-                    
-                elif should_an == False and should_lt == True:
+
+                elif not should_an and should_lt:
                     await port.layer1.anlt.an.settings.set(
-                        mode=enums.AutoNegMode.ANEG_OFF, 
-                        tec_ability=Hex("0x0000000000000000"), 
-                        fec_capable=Hex("0x00"), 
-                        fec_requested=Hex("0x00"), 
-                        pause_mode=Hex("0x00"))
+                        mode=enums.AutoNegMode.ANEG_OFF,
+                        tec_ability=Hex("0x0000000000000000"),
+                        fec_capable=Hex("0x00"),
+                        fec_requested=Hex("0x00"),
+                        pause_mode=Hex("0x00"),
+                    )
                     await port.layer1.anlt.lt.settings.set(
                         mode=enums.LinkTrainingMode.STANDALONE,
                         pam4_frame_size=enums.PAM4FrameSize.P16K_FRAME,
                         nrz_pam4_init_cond=enums.LinkTrainingInitCondition.NO_INIT,
                         nrz_preset=enums.NRZPreset.NRZ_NO_PRESET,
-                        timeout_mode=enums.TimeoutMode.DEFAULT
+                        timeout_mode=enums.TimeoutMode.DEFAULT,
                     )
-                elif should_an == False and should_lt == False:
+                elif not should_an and not should_lt:
                     await port.layer1.anlt.an.settings.set(
-                        mode=enums.AutoNegMode.ANEG_OFF, 
-                        tec_ability=Hex("0x0000000000000000"), 
-                        fec_capable=Hex("0x00"), 
-                        fec_requested=Hex("0x00"), 
-                        pause_mode=Hex("0x00"))
+                        mode=enums.AutoNegMode.ANEG_OFF,
+                        tec_ability=Hex("0x0000000000000000"),
+                        fec_capable=Hex("0x00"),
+                        fec_requested=Hex("0x00"),
+                        pause_mode=Hex("0x00"),
+                    )
                     await port.layer1.anlt.lt.settings.set(
                         mode=enums.LinkTrainingMode.START_AFTER_AUTONEG,
                         pam4_frame_size=enums.PAM4FrameSize.P16K_FRAME,
                         nrz_pam4_init_cond=enums.LinkTrainingInitCondition.NO_INIT,
                         nrz_preset=enums.NRZPreset.NRZ_NO_PRESET,
-                        timeout_mode=enums.TimeoutMode.DEFAULT
+                        timeout_mode=enums.TimeoutMode.DEFAULT,
                     )
                 else:
                     logging.info("Thor doesn't support Autoneg-only mode.")
-                
+
                 logging.info("==================================")
                 logging.info(f"{'STREAM CONFIG'}")
                 logging.info("==================================")
@@ -394,8 +396,8 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                     frame_size_max = s_item["frame size max"]
                     payload_pattern = s_item["payload pattern"]
                     tpld_id = s_item["tpld id"]
-                    
-                    eth = headers.Ethernet()                    
+
+                    eth = headers.Ethernet()
                     eth.dst_mac = dst_mac
                     eth.src_mac = src_mac
                     eth.ethertype = headers.EtherType.IPv4
@@ -420,34 +422,34 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                         stream.enable.set_on(),
                         stream.packet.limit.set(packet_count=frame_count),
                         stream.comment.set("Test stream"),
-                        stream.rate.fraction.set(stream_rate_ppm=int(1000000*(stream_rate_pct/100))),
-                        # stream.rate.pps.set(stream_rate_pps=stream_rate_fps),  
-                        stream.packet.header.protocol.set(segments=[
-                            enums.ProtocolOption.ETHERNET,
-                            enums.ProtocolOption.IP]),
-                        stream.packet.header.data.set(hex_data=Hex(str(eth)+str(ip))),
-                        stream.packet.length.set(length_type=frame_size_type, min_val=frame_size_min, max_val=frame_size_max),
-                        stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex(payload_pattern)),
-                        stream.tpld_id.set(test_payload_identifier = tpld_id),
+                        stream.rate.fraction.set(stream_rate_ppm=int(1000000 * (stream_rate_pct / 100))),
+                        # stream.rate.pps.set(stream_rate_pps=stream_rate_fps),
+                        stream.packet.header.protocol.set(
+                            segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.IP]
+                        ),
+                        stream.packet.header.data.set(hex_data=Hex(str(eth) + str(ip))),
+                        stream.packet.length.set(
+                            length_type=frame_size_type, min_val=frame_size_min, max_val=frame_size_max
+                        ),
+                        stream.payload.content.set(
+                            payload_type=enums.PayloadType.PATTERN, hex_data=Hex(payload_pattern)
+                        ),
+                        stream.tpld_id.set(test_payload_identifier=tpld_id),
                         stream.insert_packets_checksum.set_on(),
                     )
-                
 
         logging.info("==================================")
         logging.info(f"{'TRAFFIC CONTROL'}")
         logging.info("==================================")
         for port in _port_object_list:
             logging.info(f"Clear port {port.kind.module_id}/{port.kind.port_id} RX & TX counters")
-            await utils.apply(
-                port.statistics.rx.clear.set(),
-                port.statistics.tx.clear.set()
-            )
+            await utils.apply(port.statistics.rx.clear.set(), port.statistics.tx.clear.set())
 
         logging.info(f"Traffic duration: {duration} seconds")
         for port in _port_object_list:
             logging.info(f"Start traffic on Port {port.kind.module_id}/{port.kind.port_id}")
             await port.traffic.state.set_start()
-        
+
         await asyncio.sleep(duration)
 
         for port in _port_object_list:
@@ -474,7 +476,7 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
 
         for module in _module_object_list:
             await mgmt.release_modules(modules=[module], should_release_ports=True)
-        
+
         logging.info("==================================")
         logging.info(f"{'DONE'}")
         logging.info("==================================")

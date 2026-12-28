@@ -8,7 +8,7 @@
 # 3. Create two streams on the port
 # 4. Start traffic
 # 5. Collect live statistics
-# 
+#
 ################################################################
 
 import asyncio
@@ -33,15 +33,12 @@ PORT2 = "3/1"
 TRAFFIC_DURATION = 10  # seconds
 
 
-#---------------------------
+# ---------------------------
 # statistics_background_task
-#---------------------------
+# ---------------------------
 async def statistics_background_task(
-        port1: ports.GenericL23Port, 
-        port2: ports.GenericL23Port, 
-        duration: int,
-        stop_event: asyncio.Event
-    ) -> None:
+    port1: ports.GenericL23Port, port2: ports.GenericL23Port, duration: int, stop_event: asyncio.Event
+) -> None:
 
     # collect statistics
     logging.info("Collecting statistics..")
@@ -55,7 +52,7 @@ async def statistics_background_task(
             port2.statistics.tx.obtain_from_stream(0).get(),
             port2.statistics.rx.access_tpld(0).traffic.get(),
         )
-        logging.info("#"*count)
+        logging.info("#" * count)
         logging.info("Port 1")
         logging.info(f"  TX(tid=0).Byte_Count: {p1_tx.byte_count_since_cleared}")
         logging.info(f"  TX(tid=0).Packet_Count: {p1_tx.packet_count_since_cleared}")
@@ -68,19 +65,17 @@ async def statistics_background_task(
         logging.info(f"  RX(tid=0).Byte_Count: {p2_rx.byte_count_since_cleared}")
         logging.info(f"  RX(tid=0).Packet_Count: {p2_rx.packet_count_since_cleared}")
 
-        count+=1
+        count += 1
         await asyncio.sleep(1.0)
 
         if count >= duration:
             stop_event.set()
 
-#---------------------------
+
+# ---------------------------
 # final_statistic_fetcher
-#---------------------------
-async def final_statistic_fetcher(
-        port1: ports.GenericL23Port, 
-        port2: ports.GenericL23Port
-    ) -> None:
+# ---------------------------
+async def final_statistic_fetcher(port1: ports.GenericL23Port, port2: ports.GenericL23Port) -> None:
 
     (p1_tx, p1_rx, p2_tx, p2_rx) = await asyncio.gather(
         port1.statistics.tx.obtain_from_stream(0).get(),
@@ -94,19 +89,18 @@ async def final_statistic_fetcher(
     logging.info(f"  Port 2->Port 1 (tid=1): {p2_tx.packet_count_since_cleared - p1_rx.packet_count_since_cleared}")
 
 
-#---------------------------
+# ---------------------------
 # traffic_control
-#---------------------------
+# ---------------------------
 async def traffic_control(
-        chassis: str,
-        username: str,
-        port1_str: str,
-        port2_str: str,
-        duration: int,
-    ) -> None:
+    chassis: str,
+    username: str,
+    port1_str: str,
+    port2_str: str,
+    duration: int,
+) -> None:
     # create tester instance and establish connection
     async with connect(chassis, username) as tester:
-
         # access the port objects
         module_obj_1, module_obj_2 = await mgmt.obtain_modules_by_ids(tester, [port1_str, port2_str])
         port_obj_1, port_obj_2 = await mgmt.obtain_ports_by_ids(tester, [port1_str, port2_str])
@@ -120,7 +114,6 @@ async def traffic_control(
 
         # Forcibly reserve and reset the ports. They are released when the block exits.
         async with reserved_ports(tester, [port1_str, port2_str]) as (port_obj_1, port_obj_2):
-
             await asyncio.sleep(5)
 
             # Create one stream on the port
@@ -138,7 +131,7 @@ async def traffic_control(
             eth.ethertype = headers.EtherType.VLAN
             vlan = headers.VLAN()
             vlan.id = 100
-            header_data1 = f'{str(eth)}{str(vlan)}'
+            header_data1 = f"{str(eth)}{str(vlan)}"
 
             eth = headers.Ethernet()
             eth.dst_mac = "BB:BB:BB:BB:BB:BB"
@@ -146,17 +139,16 @@ async def traffic_control(
             eth.ethertype = headers.EtherType.VLAN
             vlan = headers.VLAN()
             vlan.id = 100
-            header_data2 = f'{str(eth)}{str(vlan)}'
+            header_data2 = f"{str(eth)}{str(vlan)}"
 
             await asyncio.gather(
                 # Create the TPLD index of stream
                 my_stream1.tpld_id.set(0),
                 # Configure the packet size
                 my_stream1.packet.length.set(length_type=enums.LengthType.FIXED, min_val=1000, max_val=1000),
-                my_stream1.packet.header.protocol.set(segments=[
-                        enums.ProtocolOption.ETHERNET,
-                        enums.ProtocolOption.VLAN
-                        ]),
+                my_stream1.packet.header.protocol.set(
+                    segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN]
+                ),
                 # Enable streams
                 my_stream1.enable.set_on(),
                 # Configure the stream rate
@@ -165,14 +157,12 @@ async def traffic_control(
                 my_stream1.rate.pps.set(stream_rate_pps=1000),
                 # my_stream.packet.limit.set(packet_count=10000),
                 my_stream1.packet.header.data.set(hex_data=Hex(header_data1)),
-
                 my_stream2.tpld_id.set(1),
                 # Configure the packet size
                 my_stream2.packet.length.set(length_type=enums.LengthType.INCREMENTING, min_val=100, max_val=1000),
-                my_stream2.packet.header.protocol.set(segments=[
-                        enums.ProtocolOption.ETHERNET,
-                        enums.ProtocolOption.VLAN
-                        ]),
+                my_stream2.packet.header.protocol.set(
+                    segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN]
+                ),
                 # Enable streams
                 my_stream2.enable.set_on(),
                 # Configure the stream rate
@@ -190,15 +180,12 @@ async def traffic_control(
                 port_obj_1.statistics.tx.clear.set(),
                 port_obj_1.statistics.rx.clear.set(),
                 port_obj_2.statistics.tx.clear.set(),
-                port_obj_2.statistics.rx.clear.set()
+                port_obj_2.statistics.rx.clear.set(),
             )
 
             # start traffic on the ports
             logging.info("Starting traffic")
-            await asyncio.gather(
-                port_obj_1.traffic.state.set_start(),
-                port_obj_2.traffic.state.set_start()
-            )
+            await asyncio.gather(port_obj_1.traffic.state.set_start(), port_obj_2.traffic.state.set_start())
 
             # let traffic run for the configured duration
             logging.info(f"Wait for {duration} seconds...")
@@ -211,10 +198,7 @@ async def traffic_control(
 
             # stop traffic on the Tx port
             logging.info("Stopping traffic..")
-            await asyncio.gather(
-                port_obj_1.traffic.state.set_stop(),
-                port_obj_2.traffic.state.set_stop()
-            )
+            await asyncio.gather(port_obj_1.traffic.state.set_stop(), port_obj_2.traffic.state.set_stop())
             await asyncio.sleep(2)
 
             # final statistics

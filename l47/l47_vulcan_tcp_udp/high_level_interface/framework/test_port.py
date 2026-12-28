@@ -1,12 +1,11 @@
 import asyncio
 import typing
-from xoa_driver import ports
-from xoa_driver import utils
-from xoa_driver import enums
-from xoa_driver.misc import Hex
+
+from xoa_driver import enums, ports, utils
 
 if typing.TYPE_CHECKING:
     from .l47test import TestCase
+
 
 class TestPort:
     def __init__(self, port: "ports.PortL47", role: "enums.Role", test_case: "TestCase") -> None:
@@ -25,24 +24,24 @@ class TestPort:
 
     async def __on_p_state(self, port: "ports.PortL47", v) -> None:
         self.state = enums.L47PortState(v.state)
-    
+
     async def __on_reservation_status(self, port: "ports.PortL47", v) -> None:
         self.reservation_status = enums.ReservedStatus(v.status)
-    
+
     async def prepare_port(self) -> None:
         if self.reservation_status is enums.ReservedStatus.RESERVED_BY_OTHER:
             await self.port.reservation.set_relinquish()
             while self.reservation_status is not enums.ReservedStatus.RELEASED:
-                await asyncio.sleep(0.01) 
-        await self.port.reservation.set_reserve() 
+                await asyncio.sleep(0.01)
+        await self.port.reservation.set_reserve()
         await self.port.reset.set()
         await self.__wait_state(enums.L47PortState.OFF)
         await self.port.packet_engine.allocate.set(self.pe_number)
-    
+
     async def __wait_state(self, state: enums.L47PortState) -> None:
         while enums.L47PortState(self.state) is not state:
             await asyncio.sleep(0.1)
-    
+
     async def start_traffic(self) -> None:
         await self.port.traffic.set_prepare()
         await self.__wait_state(enums.L47PortState.PREPARE_RDY)
@@ -50,12 +49,12 @@ class TestPort:
         await self.__wait_state(enums.L47PortState.PRERUN_RDY)
         await self.port.traffic.set_on()
         await self.__wait_state(enums.L47PortState.RUNNING)
-    
+
     async def stop_traffic(self) -> None:
         await self.port.traffic.set_stop()
         await self.__wait_state(enums.L47PortState.STOPPED)
         await self.port.traffic.set_off()
-    
+
     async def print_port_tatistics(self) -> str:
         async def __do_fetch(dir: str):
             (eth, ipv4, arp, _tcp, ipv6, ndp) = await utils.apply(
@@ -75,18 +74,20 @@ class TestPort:
             ndpreq = ndp.ndp_request_count
             ndprep = ndp.ndp_reply_count
             return (self.port.kind.port_id, dir.upper(), pkt, ip, arpreq, arprep, ip6, ndpreq, ndprep, tcp)
+
         results = await asyncio.gather(*[__do_fetch(dir) for dir in ("rx", "tx")])
         return "\n".join(
             [
-                "\n%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s" % ("Port", "Dir", "Pkts", "IP", "ARPREQ", "ARPREP", "IP6", "NDPREQ", "NDPREP", "TCP"),
-                "\n".join("%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s" % result for result in results )
+                "\n%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s"
+                % ("Port", "Dir", "Pkts", "IP", "ARPREQ", "ARPREP", "IP6", "NDPREQ", "NDPREP", "TCP"),
+                "\n".join("%-5s %-3s %-8s %-8s %-8s %-8s %-8s %-8s %-8s %-8s" % result for result in results),
             ]
         )
-    
+
     async def pre_test(self) -> None:
         cg = await self.port.connection_groups.create()
         await cg.l3.ip_version.set(self.ip_ver)
-        
+
         ip_attr_name = "ipv4" if self.ip_ver == enums.L47IPVersion.IPV4 else "ipv6"
         attr_l3_ip = getattr(cg.l3, ip_attr_name)
         await utils.apply(

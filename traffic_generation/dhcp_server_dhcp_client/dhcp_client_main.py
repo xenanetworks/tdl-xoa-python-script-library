@@ -35,24 +35,33 @@ PASSWORD = "xena"
 PORT = "1/2"
 
 BASE_MAC = "04:F4:BF:00:00:00"  # first 3 bytes are fixed, last 3 bytes are random per request
-NUM_REQUESTS = 100              # number of DHCP requests to send
-NUM_RETRIES = 3                 # retransmissions per request before giving up
-TIMEOUT_MSEC = 3000             # response timeout per request in milliseconds
+NUM_REQUESTS = 100  # number of DHCP requests to send
+NUM_RETRIES = 3  # retransmissions per request before giving up
+TIMEOUT_MSEC = 3000  # response timeout per request in milliseconds
 
 
-async def run_dhcp_client_sample(chassis: str, username: str, password: str, port_str: str, base_mac: str, num_requests: int, num_retries: int, timeout_msec: int) -> None:
+async def run_dhcp_client_sample(
+    chassis: str,
+    username: str,
+    password: str,
+    port_str: str,
+    base_mac: str,
+    num_requests: int,
+    num_retries: int,
+    timeout_msec: int,
+) -> None:
     # connecting to chassis
     async with connect(chassis, username, password=password) as tester:
-
         module_obj = tester.modules.obtain(int(port_str.split("/")[0]))
         if isinstance(module_obj, modules.E100ChimeraModule):
             raise TypeError(f"Expected a GenericL23Port, got a port on {type(module_obj)}")
 
         # reserve the port. It is released when the block exits.
         async with reserved_ports(tester, [port_str]) as (port_obj,):
-
             dhcp_handler = DhcpClient(port_obj)
-            ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses(base_mac, num_requests, num_retries, timeout_msec)
+            ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses(
+                base_mac, num_requests, num_retries, timeout_msec
+            )
 
             if ret_error == DhcpClient.Error.Success:
                 print("The DHCP process ran Successfully")

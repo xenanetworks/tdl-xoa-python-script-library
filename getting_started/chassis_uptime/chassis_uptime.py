@@ -39,7 +39,7 @@ async def chassis_uptime(chassis: str, username: str, csv_filename: str, poll_in
         print(f"Chassis model name: {resp.name}")
 
         field = ["datetime", "sys uptime (sec)"]
-        with open(csv_filename, 'w', newline='') as file:
+        with open(csv_filename, "w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(field)
             while True:

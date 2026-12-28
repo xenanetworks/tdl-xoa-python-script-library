@@ -36,14 +36,15 @@ WINDOW_SIZE = 10
 PLOTTING_INTERVAL = 1.0
 
 
-#---------------------------
+# ---------------------------
 # live_plot
-#---------------------------
-async def live_plot(chassis: str, username: str, port_str: str, filter_idx: int, duration: int, win_size: int, plot_interval: float) -> None:
+# ---------------------------
+async def live_plot(
+    chassis: str, username: str, port_str: str, filter_idx: int, duration: int, win_size: int, plot_interval: float
+) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access module on the tester
         _mid = int(port_str.split("/")[0])
         module_obj = tester.modules.obtain(_mid)
@@ -55,7 +56,6 @@ async def live_plot(chassis: str, username: str, port_str: str, filter_idx: int,
         # Forcibly reserve the port and reset it. It is released when the block exits.
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
         async with reserved_ports(tester, [port_str]) as (port_obj,):
-
             # Sync the filters from chassis to script
             await asyncio.sleep(1)
             await port_obj.filters.server_sync()
@@ -71,9 +71,9 @@ async def live_plot(chassis: str, username: str, port_str: str, filter_idx: int,
             # fig = plt.figure(facecolor='white', layout='constrained')
             fig, ax = plt.subplots()
             fig.suptitle(f"Filter {filter_idx}: {figure_title}")
-        
+
             data = deque([(x, y)], maxlen=win_size)
-            line, = plt.step(*zip(*data), c='black')
+            (line,) = plt.step(*zip(*data), c="black")
             plt.xlabel(f"Time Interval ({plot_interval}s)")
             plt.ylabel("packet_count_since_cleared")
             await port_obj.statistics.rx.clear.set()
@@ -82,7 +82,7 @@ async def live_plot(chassis: str, username: str, port_str: str, filter_idx: int,
                 # Read the filtered traffic stats - packet count since cleared
                 resp = await port_obj.statistics.rx.obtain_filter_statistics(filter=filter_idx).get()
                 y = resp.packet_count_since_cleared
-                data.append((x, y)) # type: ignore
+                data.append((x, y))  # type: ignore
                 ax.relim()
                 ax.autoscale_view()
                 line.set_data(*zip(*data))
@@ -100,8 +100,8 @@ async def main() -> None:
         filter_idx=FILTER_IDX,
         duration=DURATION,
         win_size=WINDOW_SIZE,
-        plot_interval=PLOTTING_INTERVAL
-        )
+        plot_interval=PLOTTING_INTERVAL,
+    )
 
 
 if __name__ == "__main__":

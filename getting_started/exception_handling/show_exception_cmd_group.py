@@ -33,7 +33,7 @@ async def show_exception_cmd_group(chassis: str, username: str, module_id: int, 
         my_module = tester.modules.obtain(module_id)
 
         if isinstance(my_module, modules.E100ChimeraModule):
-            return None # commands which used in this example are not supported by Chimera Module
+            return None  # commands which used in this example are not supported by Chimera Module
 
         if my_module.is_reserved_by_me():
             await my_module.reservation.set_release()
@@ -44,10 +44,10 @@ async def show_exception_cmd_group(chassis: str, username: str, module_id: int, 
         my_port = my_module.ports.obtain(port_id)
 
         responses = await asyncio.gather(
-            my_port.eee.enable.set_off(), # type: ignore
-            my_port.eee.mode.set_off(), # type: ignore
+            my_port.eee.enable.set_off(),  # type: ignore
+            my_port.eee.mode.set_off(),  # type: ignore
             my_port.capabilities.get(),
-            return_exceptions=True
+            return_exceptions=True,
         )
         print(responses)
 

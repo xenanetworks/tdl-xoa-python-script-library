@@ -31,14 +31,13 @@ PORT2 = "6/0"
 DURATION = 20
 
 
-#---------------------------
+# ---------------------------
 # prbs_ber_stats
-#---------------------------
+# ---------------------------
 async def prbs_ber_stats(chassis: str, username: str, port_str1: str, port_str2: str, duration: int) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
     async with connect(chassis, username) as tester:
-
         # Access module on the tester
         _mid1 = int(port_str1.split("/")[0])
         _pid1 = int(port_str1.split("/")[1])
@@ -56,7 +55,6 @@ async def prbs_ber_stats(chassis: str, username: str, port_str1: str, port_str2:
 
         # Forcibly reserve the ports and reset them. They are released when the block exits.
         async with reserved_ports(tester, [port_str1, port_str2]) as (port_obj1, port_obj2):
-
             await asyncio.sleep(5)
 
             # Check how many serdes are there
@@ -72,17 +70,21 @@ async def prbs_ber_stats(chassis: str, username: str, port_str1: str, port_str2:
                 prbs_inserted_type=enums.PRBSInsertedType.PHY_LINE,
                 polynomial=enums.PRBSPolynomial.PRBS13,
                 invert=enums.PRBSInvertState.INVERTED,
-                statistics_mode=enums.PRBSStatisticsMode.PERSECOND)
+                statistics_mode=enums.PRBSStatisticsMode.PERSECOND,
+            )
             # Set PRBS Config on the RX port
             await port_obj2.layer1.prbs_config.set(
                 prbs_inserted_type=enums.PRBSInsertedType.PHY_LINE,
                 polynomial=enums.PRBSPolynomial.PRBS13,
                 invert=enums.PRBSInvertState.INVERTED,
-                statistics_mode=enums.PRBSStatisticsMode.PERSECOND)
+                statistics_mode=enums.PRBSStatisticsMode.PERSECOND,
+            )
 
             # Enable PRBS on all serdes on the Tx port
             for i in range(_serdes_count1):
-                await port_obj1.layer1.serdes[i].prbs.control.set(prbs_seed=0, prbs_on_off=enums.PRBSOnOff.PRBSON, error_on_off=enums.ErrorOnOff.ERRORSOFF)
+                await port_obj1.layer1.serdes[i].prbs.control.set(
+                    prbs_seed=0, prbs_on_off=enums.PRBSOnOff.PRBSON, error_on_off=enums.ErrorOnOff.ERRORSOFF
+                )
 
             # _list = []
             # for i in range(_serdes_count1):
@@ -99,21 +101,29 @@ async def prbs_ber_stats(chassis: str, username: str, port_str1: str, port_str2:
             _list = []
             for i in range(_serdes_count1):
                 _list.append(port_obj2.layer1.serdes[i].prbs.status.get())
-            while _count <= duration-1:
+            while _count <= duration - 1:
                 resp = await utils.apply(*_list)
-                print("*"*_count)
+                print("*" * _count)
                 for i in range(_serdes_count2):
                     if resp[i].error_count > 0:
-                        print(f"Serdes {i}, PRBS Lock={resp[i].lock.name}, PRBS Bits={resp[i].byte_count*8}, PRBS Errors={resp[i].error_count}, Error Rate={resp[i].error_count/resp[0].byte_count/8}")
+                        print(
+                            f"Serdes {i}, PRBS Lock={resp[i].lock.name}, PRBS Bits={resp[i].byte_count * 8}, PRBS Errors={resp[i].error_count}, Error Rate={resp[i].error_count / resp[0].byte_count / 8}"
+                        )
                     else:
-                        print(f"Serdes {i}, PRBS Lock={resp[i].lock.name}, PRBS Bits={resp[i].byte_count*8}, PRBS Errors={resp[i].error_count}, Error Rate<{4.6/resp[0].byte_count/8}")
+                        print(
+                            f"Serdes {i}, PRBS Lock={resp[i].lock.name}, PRBS Bits={resp[i].byte_count * 8}, PRBS Errors={resp[i].error_count}, Error Rate<{4.6 / resp[0].byte_count / 8}"
+                        )
                 await asyncio.sleep(1.0)
                 _count += 1
 
             # Stop PRBS on the tx port all serdes
             _list = []
             for i in range(_serdes_count1):
-                _list.append(port_obj1.layer1.serdes[i].prbs.control.set(prbs_seed=0, prbs_on_off=enums.PRBSOnOff.PRBSOFF, error_on_off=enums.ErrorOnOff.ERRORSOFF))
+                _list.append(
+                    port_obj1.layer1.serdes[i].prbs.control.set(
+                        prbs_seed=0, prbs_on_off=enums.PRBSOnOff.PRBSOFF, error_on_off=enums.ErrorOnOff.ERRORSOFF
+                    )
+                )
             await utils.apply(*_list)
 
 

@@ -34,13 +34,12 @@ REGISTER_ADDRESS = 2
 DATA_HEX = "ffff"
 
 
-#---------------------------
+# ---------------------------
 # thor_seq_access
-#---------------------------
+# ---------------------------
 async def thor_seq_access(chassis: str, username: str, port_str: str, page: int, addr: int, data: str) -> None:
     # create tester instance and establish connection
     async with connect(chassis, username) as tester:
-
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
         module = tester.modules.obtain(_mid)
@@ -55,20 +54,18 @@ async def thor_seq_access(chassis: str, username: str, port_str: str, page: int,
         await mgmt.release_modules(modules=[module])
         await mgmt.reserve_ports(ports=[port])
 
-        if len(data)%2 != 0:
+        if len(data) % 2 != 0:
             logging.info("Data length not valid")
             return None
         else:
-            await port.transceiver.access_rw_seq(
-                page_address=page,
-                register_address=addr,
-                byte_count=len(data)).set(value=Hex(data))
+            await port.transceiver.access_rw_seq(page_address=page, register_address=addr, byte_count=len(data)).set(
+                value=Hex(data)
+            )
             logging.info(f"Write {data} into Page {page}, Reg {addr}")
 
             resp = await port.transceiver.access_rw_seq(
-                page_address=page,
-                register_address=addr,
-                byte_count=len(data)).get()
+                page_address=page, register_address=addr, byte_count=len(data)
+            ).get()
             logging.info(f"Read from Page {page}, Reg {addr}: {resp.value}")
 
 
