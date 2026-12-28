@@ -1,4 +1,4 @@
-# Quick Start
+# Quick Start: Traffic Generation
 
 Connects to a tester, reserves a TX and an RX port, configures the TX port and a VLAN/IPv4 stream, runs traffic for 5 seconds and then logs port, stream and TPLD statistics (traffic, latency, jitter and errors).
 
@@ -10,7 +10,7 @@ Connects to a tester, reserves a TX and an RX port, configures the TX port and a
 
 ## Configuration
 
-Edit the constants at the top of `quick_start.py`:
+Edit the constants at the top of `quick_start_trafficgen.py`:
 
 | Constant | Description |
 |---|---|
@@ -23,5 +23,5 @@ Edit the constants at the top of `quick_start.py`:
 
 ```bash
 pip install -r requirements.txt
-python quick_start.py
+python quick_start_trafficgen.py
 ```
