@@ -1,6 +1,6 @@
 ################################################################
 #
-#                   CONFIG IO
+#                   LOAD XPC / XTC2 CONFIG
 #
 # What this script example does:
 # 1. Connect to a tester
@@ -34,7 +34,7 @@ TESTCASE_PATH = "test.xpc"
 TRAFFIC_DURATION = 10  # seconds
 
 
-async def config_io_example(
+async def load_xpc_xtc2_config(
     chassis: str, username: str, port_str1: str, port_str2: str, testcase_path: str, duration: int
 ) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
@@ -85,7 +85,7 @@ async def config_io_example(
 
 async def main() -> None:
     setup_logging()
-    await config_io_example(
+    await load_xpc_xtc2_config(
         chassis=CHASSIS_IP,
         username=USERNAME,
         port_str1=PORT1,

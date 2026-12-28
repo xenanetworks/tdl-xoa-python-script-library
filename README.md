@@ -27,10 +27,10 @@ To run an example:
 
 ```bash
 git clone https://github.com/xenanetworks/tdl-xoa-python-script-library.git
-cd tdl-xoa-python-script-library/getting_started/quick_start
+cd tdl-xoa-python-script-library/getting_started/quick_start_trafficgen
 pip install -r requirements.txt     # use pip3 on Linux/macOS if needed
-# edit the CONFIGURATION constants in quick_start.py
-python quick_start.py
+# edit the CONFIGURATION constants in quick_start_trafficgen.py
+python quick_start_trafficgen.py
 ```
 
 ### Shared helpers (`xoa_common`)
@@ -46,17 +46,17 @@ The examples find `xoa_common` by walking up from their own location, so you can
 
 ### Getting Started
 
-* [quick_start](getting_started/quick_start): The basics: connect, reserve ports, configure a stream, run traffic and read statistics.
-* [low_level_api](getting_started/low_level_api): How to use XOA's low-level API (`xoa_driver.lli`).
+* [quick_start_trafficgen](getting_started/quick_start_trafficgen): Traffic generation basics: connect, reserve ports, configure a stream, run traffic and read statistics.
+* [load_xpc_xtc2_config](getting_started/load_xpc_xtc2_config): Load an `.xpc` port configuration and run traffic, with `.xtc2` test case loading shown as an alternative.
 * [exception_handling](getting_started/exception_handling): How to handle bad status responses from the chassis server.
 * [push_notification](getting_started/push_notification): How to use push notifications.
-* [stream_sync](getting_started/stream_sync): Synchronize the streams already on a port to the script's client cache.
 * [chassis_uptime](getting_started/chassis_uptime): Read the chassis system uptime.
 * [port_capabilities](getting_started/port_capabilities): Read port capabilities to understand what a port can do.
-* [config_io](getting_started/config_io): Save and load port and test case configuration.
+
 
 ### Traffic Generation
 
+* [stream_sync](traffic_generation/stream_sync): Synchronize the streams already on a port to the script's client cache.
 * [modifier](traffic_generation/modifier): Add modifiers to a stream.
 * [filter](traffic_generation/filter): Add filters to a port.
 * [header_builder](traffic_generation/header_builder): Build packet headers with the headers module.
@@ -72,44 +72,45 @@ The examples find `xoa_common` by walking up from their own location, so you can
 * [rocev2](traffic_generation/rocev2): Emulate a RoCEv2 flow for AI performance tests.
 * [oran_dos](traffic_generation/oran_dos): DoS attack emulation for O-RAN.
 * [dhcp_server_dhcp_client](traffic_generation/dhcp_server_dhcp_client): Run DHCPv4 server and client sessions on tester ports.
+* [collect_live_statistics](traffic_generation/collect_live_statistics): Query real-time statistics in separate async tasks.
+* [live_plot](traffic_generation/live_plot): Live plotting of port statistics.
 
-### Statistics
+### Layer 1
 
-* [collect_live_statistics](statistics/collect_live_statistics): Query real-time statistics in separate async tasks.
-* [fec_stats_csv](statistics/fec_stats_csv): Query FEC error counters and save them to a CSV file.
-* [fec_codeword_err_dist_plotting](statistics/fec_codeword_err_dist_plotting): Plot the FEC codeword error distribution (log10) in real time for all ports on a module.
-* [live_plot](statistics/live_plot): Live plotting of port statistics.
-* [prbs_ber_stats](statistics/prbs_ber_stats): Start PRBS and read PRBS BER statistics.
-* [signal_integrity_plot](statistics/signal_integrity_plot): Read the signal integrity view on a Z800 Freya port and plot it.
-* [los_mon](statistics/los_mon): Monitor the transceiver's latched RX LOS flags.
+* [freya_tx_tap_tuning](layer1/freya_tx_tap_tuning): Set and get TX taps in three formats (Z800 Freya).
+* [edun_tx_eq_tuning](layer1/edun_tx_eq_tuning): Set TX equalizer taps (Z1608 Edun).
+* [thor_ppm_anlt_stream](layer1/thor_ppm_anlt_stream): Media configuration, PPM sweep, AN/LT and streams on Z400 Thor modules.
+* [anlt_to_trafficgen](layer1/anlt_to_trafficgen): Go from AN/LT to traffic generation (Z800 Freya).
+* [fec_stats_csv](layer1/fec_stats_csv): Query FEC error counters and save them to a CSV file.
+* [prbs_ber_stats](layer1/prbs_ber_stats): Start PRBS and read PRBS BER statistics.
+* [signal_integrity_plot](layer1/signal_integrity_plot): Read the signal integrity view on a Z800 Freya port and plot it.
+* [fec_codeword_err_dist_plotting](layer1/fec_codeword_err_dist_plotting): Plot the FEC codeword error distribution (log10) in real time for all ports on a module.
 
-### Physical Layer and Transceivers
+### Transceivers
 
-* [freya_tx_tap_tuning](physical_layer/freya_tx_tap_tuning): Set and get TX taps in three formats (Z800 Freya).
-* [edun_tx_eq_tuning](physical_layer/edun_tx_eq_tuning): Set TX equalizer taps (Z1608 Edun).
-* [thor_ppm_anlt_stream](physical_layer/thor_ppm_anlt_stream): Media configuration, PPM sweep, AN/LT and streams on Z400 Thor modules.
-* [anlt_to_trafficgen](physical_layer/anlt_to_trafficgen): Go from AN/LT to traffic generation (Z800 Freya).
-* [xcvr_access](physical_layer/xcvr_access): Transceiver read and write access.
-* [thor_xcvr_seq_access](physical_layer/thor_xcvr_seq_access): Transceiver sequential access (Z400 Thor).
+* [xcvr_access](transceiver/xcvr_access): Transceiver read and write access.
+* [thor_xcvr_seq_access](transceiver/thor_xcvr_seq_access): Transceiver sequential access (Z400 Thor).
+* [los_mon](transceiver/los_mon): Monitor the transceiver's latched RX LOS flags.
 
 ### Test Suites
 
 * [anlt_test_methodology](test_suites/anlt_test_methodology): Auto-negotiation and link training test methodology (separate project).
-* [cpom](test_suites/cpom): Cable performance optimization: PRBS-based BER testing to tune RX output and TX input equalization (separate project).
+* [interconnect_eq](test_suites/interconnect_eq): Interconnect equalization optimization: PRBS-based BER testing to tune RX output and TX input equalization (separate project).
+* [interconnect_qualification](test_suites/interconnect_qualification): Interconnect qualification using BER, latency, frame loss, and signal integrity testing (separate project).
 * [rfc2544](test_suites/rfc2544), [rfc2889](test_suites/rfc2889), [rfc3918](test_suites/rfc3918): Run RFC test configurations with tdl-xoa-core for GUI-less automation.
 
 > [!NOTE]
 > The RFC test suites are **legacy**. They depend on `tdl-xoa-core`/`tdl-xoa-converter`, are pinned to older tdl-xoa-driver releases, and are not covered by lint/CI. Install them in a separate virtual environment.
-
-### Layer 4-7
-
-* [l47_vulcan_tcp_udp](l47/l47_vulcan_tcp_udp): TCP and UDP test cases on Vulcan testers, using both the high-level and the low-level interface.
 
 ### Integrations
 
 * [robot_framework](integrations/robot_framework): Build a Robot Framework keyword library on tdl-xoa-driver. It uses `XenaAsyncToSyncBridge` (`xoa_driver.hlfuncs.async_to_sync`) to call the async API from synchronous code.
 * [cli_py3_wrapper](integrations/cli_py3_wrapper): CLI wrapper for Python >= 3.11, plus a script example.
 * [cli_wrappers](integrations/cli_wrappers): CLI wrappers for other languages, such as Java, Tcl, Perl, Ruby and Bash.
+
+### Advanced API
+
+* [low_level_api](advanced_api/low_level_api): Send CLI-style commands with XOA's low-level API (`xoa_driver.lli`).
 
 ## Contributing
 

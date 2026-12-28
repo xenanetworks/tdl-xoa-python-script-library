@@ -38,7 +38,7 @@ PORT1 = "0/0"
 PORT2 = "0/1"
 
 
-async def quick_start(chassis: str, username: str, port_str1: str, port_str2: str) -> None:
+async def quick_start_trafficgen(chassis: str, username: str, port_str1: str, port_str2: str) -> None:
     # Connect to the tester. The connection is terminated when the block exits.
     async with connect(chassis, username) as tester:
         module_objs = await mgmt.obtain_modules_by_ids(tester=tester, module_ids=[port_str1.split("/")[0]])
@@ -217,7 +217,7 @@ async def quick_start(chassis: str, username: str, port_str1: str, port_str2: st
 
 async def main() -> None:
     setup_logging()
-    await quick_start(chassis=CHASSIS_IP, username=USERNAME, port_str1=PORT1, port_str2=PORT2)
+    await quick_start_trafficgen(chassis=CHASSIS_IP, username=USERNAME, port_str1=PORT1, port_str2=PORT2)
 
 
 if __name__ == "__main__":

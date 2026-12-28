@@ -1,6 +1,6 @@
-# Config IO
+# Load XPC / XTC2 Configuration
 
-Reserves two ports, loads a port configuration file (`test.xpc`) onto the first port with `hlfuncs.config_io`, then runs traffic on it for a while. Loading a whole test case file (`.xtc2`, for example `TestMe.xtc2`) with `load_testbed_config` is shown as a commented-out alternative. The ports are left reserved when the script ends.
+By default, the script reserves two ports, loads the `.xpc` port configuration (`test.xpc`) onto the first port using `hlfuncs.config_io`, then runs traffic on that port. Loading the `.xtc2` test case (`TestMe.xtc2`) with `load_testbed_config` is shown as a commented-out alternative. The ports are left reserved when the script ends.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Reserves two ports, loads a port configuration file (`test.xpc`) onto the first 
 
 ## Configuration
 
-Edit the constants at the top of `config_io.py`:
+Edit the constants at the top of `load_xpc_xtc2_config.py`:
 
 | Constant | Description |
 |---|---|
@@ -25,5 +25,5 @@ Edit the constants at the top of `config_io.py`:
 
 ```bash
 pip install -r requirements.txt
-python config_io.py
+python load_xpc_xtc2_config.py
 ```
