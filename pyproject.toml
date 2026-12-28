@@ -1,0 +1,25 @@
+# Tooling configuration only. The examples are standalone scripts, not an installable package.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = [
+    # Legacy test suites pinned to older driver releases; kept as-is.
+    "test_suites/rfc2544",
+    "test_suites/rfc2889",
+    "test_suites/rfc3918",
+    # Raw-CLI wrappers for several languages.
+    "integrations/cli_wrappers",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+ignore = [
+    "E402", # scripts insert the repo root into sys.path before importing xoa_common
+    "E731", # lambda assignments are used for brevity in a few examples
+    "B008", # driver calls in default arguments are intentional in some helpers
+    "B905", # zip() without strict= is fine for these examples
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["xoa_common"]

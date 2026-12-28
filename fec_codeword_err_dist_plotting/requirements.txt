@@ -1,3 +1,0 @@
-tdl-xoa-driver>1.10.0
-matplotlib
-numpy
