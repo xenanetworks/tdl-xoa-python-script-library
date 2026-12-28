@@ -30,9 +30,10 @@ import sys
 from pathlib import Path
 
 from xoa_driver import enums, modules, utils
+from xoa_driver.hlfuncs import mgmt
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -61,123 +62,123 @@ async def l1_bit_rate(
         if isinstance(rx_module, modules.E100ChimeraModule):
             return None
 
-        # Forcibly reserve and reset the TX and RX ports. They are released when the block exits.
-        async with reserved_ports(tester, [tx_port_str, rx_port_str]) as (tx_port, rx_port):
-            await asyncio.sleep(5)
+        # Forcibly reserve and reset the TX and RX ports.
+        tx_port, rx_port = await mgmt.obtain_ports_by_ids(tester=tester, port_ids=[tx_port_str, rx_port_str])
+        await mgmt.reserve_ports(ports=[tx_port, rx_port], reset=True)
+        await asyncio.sleep(5)
 
-            # Configure TX Port
-            await utils.apply(
-                tx_port.comment.set(comment="my tx port"),
-                tx_port.interframe_gap.set(min_byte_count=20),
-                tx_port.loopback.set(mode=enums.LoopbackMode.NONE),
+        # Configure TX Port
+        await utils.apply(
+            tx_port.comment.set(comment="my tx port"),
+            tx_port.interframe_gap.set(min_byte_count=20),
+            tx_port.loopback.set(mode=enums.LoopbackMode.NONE),
+        )
+
+        # Create a stream on the tx port
+        # Stream index is automatically assigned
+        stream = await tx_port.streams.create()
+        stream_index = stream.idx
+        logging.info(f"TX stream index: {stream_index}")
+
+        # Simple batch configure the stream on the TX port
+        await utils.apply(
+            stream.tpld_id.set(test_payload_identifier=stream_index),
+            stream.enable.set_on(),
+            stream.comment.set(comment="my stream"),
+            stream.rate.fraction.set(1_000_000),
+            stream.packet.length.set(
+                length_type=enums.LengthType.FIXED, min_val=fixed_packet_size_byte, max_val=fixed_packet_size_byte
+            ),
+        )
+
+        # Configure RX Port
+        await utils.apply(
+            rx_port.comment.set(comment="my rx port"),
+            rx_port.interframe_gap.set(min_byte_count=20),
+            rx_port.loopback.set(mode=enums.LoopbackMode.NONE),
+        )
+
+        # Batch clear statistics
+        await asyncio.gather(tx_port.statistics.tx.clear.set(), tx_port.statistics.rx.clear.set())
+
+        # Start traffic on the TX port
+        await tx_port.traffic.state.set_start()
+
+        await asyncio.sleep(1)
+
+        #################################################
+        #     TX & RX Port Traffic Rate Statistics      #
+        #################################################
+
+        # get TX port IFG_min
+        resp = await tx_port.interframe_gap.get()
+        tx_ifg = resp.min_byte_count
+        logging.info(f"{tx_port_str} TX port inter-frame gap: {tx_ifg} bytes")
+
+        # get RX port IFG_min
+        resp = await rx_port.interframe_gap.get()
+        rx_ifg = resp.min_byte_count
+        logging.info(f"{rx_port_str} RX port inter-frame gap: {rx_ifg} bytes")
+
+        # get stream packet size
+        resp = await stream.packet.length.get()
+        tx_frame_size = resp.min_val
+        logging.info(f"{tx_port_str} TX port frame size: {tx_frame_size} bytes")
+
+        # calculate the TX effective port speed from nominal speed and reduction ppm
+        resp = await tx_port.speed.current.get()
+        tx_port_nominal_speed_Mbps = resp.port_speed
+        resp = await tx_port.speed.reduction.get()
+        tx_port_speed_reduction_ppm = resp.ppm
+        tx_port_effective_speed = tx_port_nominal_speed_Mbps * (1 - tx_port_speed_reduction_ppm / 1_000_000) * 1_000_000
+        logging.info(f"{tx_port_str} TX port effective speed: {tx_port_effective_speed / 1_000_000_000} Gbps")
+
+        # calculate the RX effective port speed from nominal speed and reduction ppm
+        resp = await rx_port.speed.current.get()
+        rx_port_nominal_speed_Mbps = resp.port_speed
+        resp = await rx_port.speed.reduction.get()
+        rx_port_speed_reduction_ppm = resp.ppm
+        rx_port_effective_speed = rx_port_nominal_speed_Mbps * (1 - rx_port_speed_reduction_ppm / 1_000_000) * 1_000_000
+        logging.info(f"{rx_port_str} RX port effective speed: {rx_port_effective_speed / 1_000_000_000} Gbps")
+
+        for i in range(stats_iterations):
+            # Query port-level traffic statistics
+            tx_resp, rx_resp = await asyncio.gather(
+                tx_port.statistics.tx.total.get(), rx_port.statistics.rx.total.get()
             )
 
-            # Create a stream on the tx port
-            # Stream index is automatically assigned
-            stream = await tx_port.streams.create()
-            stream_index = stream.idx
-            logging.info(f"TX stream index: {stream_index}")
+            tx_bps_l2 = tx_resp.bit_count_last_sec
+            tx_fps = tx_resp.packet_count_last_sec
+            tx_byteps = tx_resp.packet_count_last_sec * fixed_packet_size_byte
+            tx_bps_l1 = tx_fps * (tx_ifg + tx_frame_size) * 8
+            tx_rate_percent = tx_bps_l1 / tx_port_effective_speed
 
-            # Simple batch configure the stream on the TX port
-            await utils.apply(
-                stream.tpld_id.set(test_payload_identifier=stream_index),
-                stream.enable.set_on(),
-                stream.comment.set(comment="my stream"),
-                stream.rate.fraction.set(1_000_000),
-                stream.packet.length.set(
-                    length_type=enums.LengthType.FIXED, min_val=fixed_packet_size_byte, max_val=fixed_packet_size_byte
-                ),
-            )
+            rx_bps_l2 = rx_resp.bit_count_last_sec
+            rx_byteps = rx_resp.packet_count_last_sec * fixed_packet_size_byte
+            rx_fps = rx_resp.packet_count_last_sec
+            rx_bps_l1 = rx_fps * rx_ifg * 8 + rx_bps_l2
+            rx_rate_percent = rx_bps_l1 / rx_port_effective_speed
 
-            # Configure RX Port
-            await utils.apply(
-                rx_port.comment.set(comment="my rx port"),
-                rx_port.interframe_gap.set(min_byte_count=20),
-                rx_port.loopback.set(mode=enums.LoopbackMode.NONE),
-            )
-
-            # Batch clear statistics
-            await asyncio.gather(tx_port.statistics.tx.clear.set(), tx_port.statistics.rx.clear.set())
-
-            # Start traffic on the TX port
-            await tx_port.traffic.state.set_start()
+            logging.info(f"{i}")
+            logging.info(f"{tx_port_str} TX rate percentage (%) : {tx_rate_percent * 100}%")
+            logging.info(f"{tx_port_str} TX bits per second (L1): {tx_bps_l1} bps")
+            logging.info(f"{tx_port_str} TX bits per second (L1): {tx_bps_l1} bps")
+            logging.info(f"{tx_port_str} TX bits per second (L2): {tx_bps_l2} bps")
+            logging.info(f"{tx_port_str} TX bytes per second    : {tx_byteps} bytes/s")
+            logging.info(f"{tx_port_str} TX frames per second   : {tx_fps} pps")
+            logging.info(f"{tx_port_str} RX rate percentage (%) : {rx_rate_percent * 100}%")
+            logging.info(f"{rx_port_str} RX bits per second (L1): {rx_bps_l1} bits/s")
+            logging.info(f"{rx_port_str} RX bits per second (L2): {rx_bps_l2} bits/s")
+            logging.info(f"{rx_port_str} RX bytes per second    : {rx_byteps} bytes/s")
+            logging.info(f"{rx_port_str} RX frames per second   : {rx_fps} pps")
 
             await asyncio.sleep(1)
 
-            #################################################
-            #     TX & RX Port Traffic Rate Statistics      #
-            #################################################
+        # Stop traffic on the TX port
+        await tx_port.traffic.state.set_stop()
 
-            # get TX port IFG_min
-            resp = await tx_port.interframe_gap.get()
-            tx_ifg = resp.min_byte_count
-            logging.info(f"{tx_port_str} TX port inter-frame gap: {tx_ifg} bytes")
-
-            # get RX port IFG_min
-            resp = await rx_port.interframe_gap.get()
-            rx_ifg = resp.min_byte_count
-            logging.info(f"{rx_port_str} RX port inter-frame gap: {rx_ifg} bytes")
-
-            # get stream packet size
-            resp = await stream.packet.length.get()
-            tx_frame_size = resp.min_val
-            logging.info(f"{tx_port_str} TX port frame size: {tx_frame_size} bytes")
-
-            # calculate the TX effective port speed from nominal speed and reduction ppm
-            resp = await tx_port.speed.current.get()
-            tx_port_nominal_speed_Mbps = resp.port_speed
-            resp = await tx_port.speed.reduction.get()
-            tx_port_speed_reduction_ppm = resp.ppm
-            tx_port_effective_speed = (
-                tx_port_nominal_speed_Mbps * (1 - tx_port_speed_reduction_ppm / 1_000_000) * 1_000_000
-            )
-            logging.info(f"{tx_port_str} TX port effective speed: {tx_port_effective_speed / 1_000_000_000} Gbps")
-
-            # calculate the RX effective port speed from nominal speed and reduction ppm
-            resp = await rx_port.speed.current.get()
-            rx_port_nominal_speed_Mbps = resp.port_speed
-            resp = await rx_port.speed.reduction.get()
-            rx_port_speed_reduction_ppm = resp.ppm
-            rx_port_effective_speed = (
-                rx_port_nominal_speed_Mbps * (1 - rx_port_speed_reduction_ppm / 1_000_000) * 1_000_000
-            )
-            logging.info(f"{rx_port_str} RX port effective speed: {rx_port_effective_speed / 1_000_000_000} Gbps")
-
-            for i in range(stats_iterations):
-                # Query port-level traffic statistics
-                tx_resp, rx_resp = await asyncio.gather(
-                    tx_port.statistics.tx.total.get(), rx_port.statistics.rx.total.get()
-                )
-
-                tx_bps_l2 = tx_resp.bit_count_last_sec
-                tx_fps = tx_resp.packet_count_last_sec
-                tx_byteps = tx_resp.packet_count_last_sec * fixed_packet_size_byte
-                tx_bps_l1 = tx_fps * (tx_ifg + tx_frame_size) * 8
-                tx_rate_percent = tx_bps_l1 / tx_port_effective_speed
-
-                rx_bps_l2 = rx_resp.bit_count_last_sec
-                rx_byteps = rx_resp.packet_count_last_sec * fixed_packet_size_byte
-                rx_fps = rx_resp.packet_count_last_sec
-                rx_bps_l1 = rx_fps * rx_ifg * 8 + rx_bps_l2
-                rx_rate_percent = rx_bps_l1 / rx_port_effective_speed
-
-                logging.info(f"{i}")
-                logging.info(f"{tx_port_str} TX rate percentage (%) : {tx_rate_percent * 100}%")
-                logging.info(f"{tx_port_str} TX bits per second (L1): {tx_bps_l1} bps")
-                logging.info(f"{tx_port_str} TX bits per second (L1): {tx_bps_l1} bps")
-                logging.info(f"{tx_port_str} TX bits per second (L2): {tx_bps_l2} bps")
-                logging.info(f"{tx_port_str} TX bytes per second    : {tx_byteps} bytes/s")
-                logging.info(f"{tx_port_str} TX frames per second   : {tx_fps} pps")
-                logging.info(f"{tx_port_str} RX rate percentage (%) : {rx_rate_percent * 100}%")
-                logging.info(f"{rx_port_str} RX bits per second (L1): {rx_bps_l1} bits/s")
-                logging.info(f"{rx_port_str} RX bits per second (L2): {rx_bps_l2} bits/s")
-                logging.info(f"{rx_port_str} RX bytes per second    : {rx_byteps} bytes/s")
-                logging.info(f"{rx_port_str} RX frames per second   : {rx_fps} pps")
-
-                await asyncio.sleep(1)
-
-            # Stop traffic on the TX port
-            await tx_port.traffic.state.set_stop()
+        # Release the ports.
+        await mgmt.release_ports(ports=[tx_port, rx_port])
 
 
 async def main() -> None:

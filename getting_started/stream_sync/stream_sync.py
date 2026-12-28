@@ -23,7 +23,7 @@ from xoa_driver import modules
 from xoa_driver.hlfuncs import mgmt
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -44,16 +44,19 @@ async def stream_sync(chassis: str, username: str, port_str: str) -> None:
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
 
         # reserve the port by force without resetting it (a reset would remove the streams).
-        # The port is released when the block exits.
-        async with reserved_ports(tester, [port_str], reset=False) as (port_obj,):
-            # synchronize the streams on the physical port and the stream indices on the port object
-            await port_obj.streams.server_sync()
+        port_obj = await mgmt.obtain_port_by_id(tester=tester, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=False)
+        # synchronize the streams on the physical port and the stream indices on the port object
+        await port_obj.streams.server_sync()
 
-            logging.info(f"Number of streams on the port: {len(port_obj.streams)}")
-            for i in range(len(port_obj.streams)):
-                stream = port_obj.streams.obtain(i)
-                resp = await stream.comment.get()
-                logging.info(f"Stream [{i}] : {resp.comment}")
+        logging.info(f"Number of streams on the port: {len(port_obj.streams)}")
+        for i in range(len(port_obj.streams)):
+            stream = port_obj.streams.obtain(i)
+            resp = await stream.comment.get()
+            logging.info(f"Stream [{i}] : {resp.comment}")
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
 
 async def main() -> None:

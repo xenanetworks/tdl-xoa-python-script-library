@@ -1,14 +1,12 @@
-"""Connect, reserve and clean-up helpers shared by the example scripts."""
+"""Connection and logging helpers shared by the example scripts."""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from xoa_driver import enums, ports, testers
-from xoa_driver.hlfuncs import mgmt
-from xoa_driver.utils import apply
+from xoa_driver import testers
 
 DEFAULT_PASSWORD = "xena"
 DEFAULT_TCP_PORT = 22606
@@ -46,44 +44,3 @@ async def connect(
     ) as tester:
         log_connection(chassis, username)
         yield tester
-
-
-@asynccontextmanager
-async def reserved_ports(
-    tester: testers.L23Tester,
-    port_ids: Sequence[str],
-    reset: bool = True,
-) -> AsyncIterator[tuple[ports.GenericL23Port, ...]]:
-    """Obtain ports by ``"module/port"`` IDs, reserve them (forcibly), and release them on exit.
-
-    Only ports that this helper reserved are released, and they are released even if
-    reserving or resetting a later port fails. Ports that were already reserved by you
-    on entry are left reserved.
-    """
-    acquired: list[ports.GenericL23Port] = []
-    try:
-        port_objs = tuple(await mgmt.obtain_ports_by_ids(tester=tester, port_ids=list(port_ids)))
-        for port in port_objs:
-            status = (await port.reservation.get()).status
-            if status != enums.ReservedStatus.RESERVED_BY_YOU:
-                acquired.append(port)
-                if status == enums.ReservedStatus.RESERVED_BY_OTHER:
-                    await apply(port.reservation.set_relinquish(), port.reservation.set_reserve())
-                else:
-                    await port.reservation.set_reserve()
-            if reset:
-                await port.reset.set()
-        yield port_objs
-    finally:
-        await _release_acquired(acquired)
-
-
-async def _release_acquired(port_objs: Sequence[ports.GenericL23Port]) -> None:
-    # Release only ports still held by this session, so another user's reservation is never relinquished,
-    # and log failures so they neither stop the remaining releases nor mask the original exception.
-    for port in port_objs:
-        try:
-            if (await port.reservation.get()).status == enums.ReservedStatus.RESERVED_BY_YOU:
-                await port.reservation.set_release()
-        except Exception:
-            logging.exception("Failed to release port %s/%s", port.kind.module_id, port.kind.port_id)

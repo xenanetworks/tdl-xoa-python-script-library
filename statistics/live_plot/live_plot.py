@@ -22,7 +22,7 @@ from xoa_driver import modules
 from xoa_driver.hlfuncs import mgmt
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -53,42 +53,46 @@ async def live_plot(
             logging.info(f"Module {_mid} must not be Chimera or Odin")
             return None
 
-        # Forcibly reserve the port and reset it. It is released when the block exits.
+        # Forcibly reserve the port and reset it.
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
-        async with reserved_ports(tester, [port_str]) as (port_obj,):
-            # Sync the filters from chassis to script
-            await asyncio.sleep(1)
-            await port_obj.filters.server_sync()
-            # Get filter's description
-            filter0 = port_obj.filters.obtain(filter_idx)
-            resp = await filter0.comment.get()
-            figure_title = resp.comment
+        port_obj = await mgmt.obtain_port_by_id(tester=tester, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+        # Sync the filters from chassis to script
+        await asyncio.sleep(1)
+        await port_obj.filters.server_sync()
+        # Get filter's description
+        filter0 = port_obj.filters.obtain(filter_idx)
+        resp = await filter0.comment.get()
+        figure_title = resp.comment
 
-            # live plotting
-            x = 0
-            y = 0
-            plt.ion()
-            # fig = plt.figure(facecolor='white', layout='constrained')
-            fig, ax = plt.subplots()
-            fig.suptitle(f"Filter {filter_idx}: {figure_title}")
+        # live plotting
+        x = 0
+        y = 0
+        plt.ion()
+        # fig = plt.figure(facecolor='white', layout='constrained')
+        fig, ax = plt.subplots()
+        fig.suptitle(f"Filter {filter_idx}: {figure_title}")
 
-            data = deque([(x, y)], maxlen=win_size)
-            (line,) = plt.step(*zip(*data), c="black")
-            plt.xlabel(f"Time Interval ({plot_interval}s)")
-            plt.ylabel("packet_count_since_cleared")
-            await port_obj.statistics.rx.clear.set()
-            for i in range(duration):
-                x = i
-                # Read the filtered traffic stats - packet count since cleared
-                resp = await port_obj.statistics.rx.obtain_filter_statistics(filter=filter_idx).get()
-                y = resp.packet_count_since_cleared
-                data.append((x, y))  # type: ignore
-                ax.relim()
-                ax.autoscale_view()
-                line.set_data(*zip(*data))
-                plt.show()
-                plt.pause(plot_interval)
-            # plt.show()
+        data = deque([(x, y)], maxlen=win_size)
+        (line,) = plt.step(*zip(*data), c="black")
+        plt.xlabel(f"Time Interval ({plot_interval}s)")
+        plt.ylabel("packet_count_since_cleared")
+        await port_obj.statistics.rx.clear.set()
+        for i in range(duration):
+            x = i
+            # Read the filtered traffic stats - packet count since cleared
+            resp = await port_obj.statistics.rx.obtain_filter_statistics(filter=filter_idx).get()
+            y = resp.packet_count_since_cleared
+            data.append((x, y))  # type: ignore
+            ax.relim()
+            ax.autoscale_view()
+            line.set_data(*zip(*data))
+            plt.show()
+            plt.pause(plot_interval)
+        # plt.show()
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
 
 async def main() -> None:

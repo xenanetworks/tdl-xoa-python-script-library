@@ -29,7 +29,6 @@ EXCLUDED = (
     "integrations/cli_wrappers",
     "integrations/cli_py3_wrapper",
     "tools",
-    "tests",
     ".venv",
     "venv",
 )

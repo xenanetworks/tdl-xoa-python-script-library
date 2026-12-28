@@ -50,10 +50,11 @@ import sys
 from pathlib import Path
 
 from xoa_driver import enums, modules
+from xoa_driver.hlfuncs import mgmt
 from xoa_driver.misc import Hex
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -76,35 +77,39 @@ async def pfc(chassis: str, username: str, port_str: str, prio: int, quanta: int
         if isinstance(module_obj, modules.E100ChimeraModule):
             return None  # commands which used in this example are not supported by Chimera Module
 
-        # Forcibly reserve and reset the port. It is released when the block exits.
-        async with reserved_ports(tester_obj, [port_str]) as (port_obj,):
-            await asyncio.sleep(1)
+        # Forcibly reserve and reset the port.
+        port_obj = await mgmt.obtain_port_by_id(tester=tester_obj, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+        await asyncio.sleep(1)
 
-            resp = await port_obj.net_config.mac.address.get()
-            port_macaddress = resp.mac_address
+        resp = await port_obj.net_config.mac.address.get()
+        port_macaddress = resp.mac_address
 
-            # get the port speed
-            resp = await port_obj.speed.current.get()
-            port_speed = resp.port_speed * 1_000_000
-            print(f"Port speed: {port_speed} bps")
+        # get the port speed
+        resp = await port_obj.speed.current.get()
+        port_speed = resp.port_speed * 1_000_000
+        print(f"Port speed: {port_speed} bps")
 
-            # Calculate the PFC frames per second
-            pfc_pps = int(port_speed / 512 / quanta * (1 - target_fraction))
+        # Calculate the PFC frames per second
+        pfc_pps = int(port_speed / 512 / quanta * (1 - target_fraction))
 
-            # Create and config a PFC stream
-            stream_obj = await port_obj.streams.create()
-            eth_str = f"0180c2000001{port_macaddress}8808"
-            macpfc = MACControlPFC()
-            macpfc.class_enable_list[7 - prio] = True
-            macpfc.class_quanta_list[7 - prio] = quanta
-            await stream_obj.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00"))
-            await stream_obj.packet.length.set(length_type=enums.LengthType.FIXED, min_val=64, max_val=64)
-            await stream_obj.packet.header.protocol.set(
-                segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRLPFC]
-            )
-            await stream_obj.packet.header.data.set(hex_data=Hex(eth_str + str(macpfc)))
-            await stream_obj.rate.pps.set(stream_rate_pps=pfc_pps)
-            await stream_obj.enable.set_on()
+        # Create and config a PFC stream
+        stream_obj = await port_obj.streams.create()
+        eth_str = f"0180c2000001{port_macaddress}8808"
+        macpfc = MACControlPFC()
+        macpfc.class_enable_list[7 - prio] = True
+        macpfc.class_quanta_list[7 - prio] = quanta
+        await stream_obj.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00"))
+        await stream_obj.packet.length.set(length_type=enums.LengthType.FIXED, min_val=64, max_val=64)
+        await stream_obj.packet.header.protocol.set(
+            segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRLPFC]
+        )
+        await stream_obj.packet.header.data.set(hex_data=Hex(eth_str + str(macpfc)))
+        await stream_obj.rate.pps.set(stream_rate_pps=pfc_pps)
+        await stream_obj.enable.set_on()
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
 
 async def pause(chassis: str, username: str, port_str: str, quanta: int, target_fraction: float) -> None:
@@ -114,33 +119,37 @@ async def pause(chassis: str, username: str, port_str: str, quanta: int, target_
         if isinstance(module_obj, modules.E100ChimeraModule):
             return None  # commands which used in this example are not supported by Chimera Module
 
-        # Forcibly reserve and reset the port. It is released when the block exits.
-        async with reserved_ports(tester_obj, [port_str]) as (port_obj,):
-            await asyncio.sleep(1)
+        # Forcibly reserve and reset the port.
+        port_obj = await mgmt.obtain_port_by_id(tester=tester_obj, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+        await asyncio.sleep(1)
 
-            resp = await port_obj.net_config.mac.address.get()
-            port_macaddress = resp.mac_address
+        resp = await port_obj.net_config.mac.address.get()
+        port_macaddress = resp.mac_address
 
-            # get the port speed
-            resp = await port_obj.speed.current.get()
-            port_speed = resp.port_speed * 1_000_000
-            print(f"Port speed: {port_speed} bps")
+        # get the port speed
+        resp = await port_obj.speed.current.get()
+        port_speed = resp.port_speed * 1_000_000
+        print(f"Port speed: {port_speed} bps")
 
-            # Calculate the PAUSE frames per second
-            pause_pps = int(port_speed / 512 / quanta * (1 - target_fraction))
+        # Calculate the PAUSE frames per second
+        pause_pps = int(port_speed / 512 / quanta * (1 - target_fraction))
 
-            # Create and config a PAUSE stream
-            stream_obj = await port_obj.streams.create()
-            eth_str = f"0180c2000001{port_macaddress}8808"
-            macpause = MACControlPAUSE()
-            await stream_obj.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00"))
-            await stream_obj.packet.length.set(length_type=enums.LengthType.FIXED, min_val=64, max_val=64)
-            await stream_obj.packet.header.protocol.set(
-                segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRL]
-            )
-            await stream_obj.packet.header.data.set(hex_data=Hex(eth_str + str(macpause)))
-            await stream_obj.rate.pps.set(stream_rate_pps=pause_pps)
-            await stream_obj.enable.set_on()
+        # Create and config a PAUSE stream
+        stream_obj = await port_obj.streams.create()
+        eth_str = f"0180c2000001{port_macaddress}8808"
+        macpause = MACControlPAUSE()
+        await stream_obj.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("00"))
+        await stream_obj.packet.length.set(length_type=enums.LengthType.FIXED, min_val=64, max_val=64)
+        await stream_obj.packet.header.protocol.set(
+            segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.MACCTRL]
+        )
+        await stream_obj.packet.header.data.set(hex_data=Hex(eth_str + str(macpause)))
+        await stream_obj.rate.pps.set(stream_rate_pps=pause_pps)
+        await stream_obj.enable.set_on()
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
 
 # ---------------------------

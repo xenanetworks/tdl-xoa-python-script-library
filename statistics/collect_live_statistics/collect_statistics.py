@@ -21,7 +21,7 @@ from xoa_driver.hlfuncs import headers, mgmt
 from xoa_driver.misc import Hex
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -112,99 +112,99 @@ async def traffic_control(
 
         await mgmt.release_modules(modules=[module_obj_1, module_obj_2], should_release_ports=False)
 
-        # Forcibly reserve and reset the ports. They are released when the block exits.
-        async with reserved_ports(tester, [port1_str, port2_str]) as (port_obj_1, port_obj_2):
-            await asyncio.sleep(5)
+        # Forcibly reserve and reset the ports.
+        port_obj_1, port_obj_2 = await mgmt.obtain_ports_by_ids(tester=tester, port_ids=[port1_str, port2_str])
+        await mgmt.reserve_ports(ports=[port_obj_1, port_obj_2], reset=True)
+        await asyncio.sleep(5)
 
-            # Create one stream on the port
-            logging.info(f"Creating a stream on port {port1_str}")
-            my_stream1 = await port_obj_1.streams.create()
-            # Create one stream on the port
-            logging.info(f"Creating a stream on port {port2_str}")
-            my_stream2 = await port_obj_2.streams.create()
+        # Create one stream on the port
+        logging.info(f"Creating a stream on port {port1_str}")
+        my_stream1 = await port_obj_1.streams.create()
+        # Create one stream on the port
+        logging.info(f"Creating a stream on port {port2_str}")
+        my_stream2 = await port_obj_2.streams.create()
 
-            logging.info("Configuring streams..")
+        logging.info("Configuring streams..")
 
-            eth = headers.Ethernet()
-            eth.dst_mac = "AA:AA:AA:AA:AA:AA"
-            eth.src_mac = "BB:BB:BB:BB:BB:BB"
-            eth.ethertype = headers.EtherType.VLAN
-            vlan = headers.VLAN()
-            vlan.id = 100
-            header_data1 = f"{str(eth)}{str(vlan)}"
+        eth = headers.Ethernet()
+        eth.dst_mac = "AA:AA:AA:AA:AA:AA"
+        eth.src_mac = "BB:BB:BB:BB:BB:BB"
+        eth.ethertype = headers.EtherType.VLAN
+        vlan = headers.VLAN()
+        vlan.id = 100
+        header_data1 = f"{str(eth)}{str(vlan)}"
 
-            eth = headers.Ethernet()
-            eth.dst_mac = "BB:BB:BB:BB:BB:BB"
-            eth.src_mac = "AA:AA:AA:AA:AA:AA"
-            eth.ethertype = headers.EtherType.VLAN
-            vlan = headers.VLAN()
-            vlan.id = 100
-            header_data2 = f"{str(eth)}{str(vlan)}"
+        eth = headers.Ethernet()
+        eth.dst_mac = "BB:BB:BB:BB:BB:BB"
+        eth.src_mac = "AA:AA:AA:AA:AA:AA"
+        eth.ethertype = headers.EtherType.VLAN
+        vlan = headers.VLAN()
+        vlan.id = 100
+        header_data2 = f"{str(eth)}{str(vlan)}"
 
-            await asyncio.gather(
-                # Create the TPLD index of stream
-                my_stream1.tpld_id.set(0),
-                # Configure the packet size
-                my_stream1.packet.length.set(length_type=enums.LengthType.FIXED, min_val=1000, max_val=1000),
-                my_stream1.packet.header.protocol.set(
-                    segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN]
-                ),
-                # Enable streams
-                my_stream1.enable.set_on(),
-                # Configure the stream rate
-                # my_stream1.rate.fraction.set(stream_rate_ppm=100000),
-                # my_stream1.rate.l2bps.set(l2_bps=1e9),
-                my_stream1.rate.pps.set(stream_rate_pps=1000),
-                # my_stream.packet.limit.set(packet_count=10000),
-                my_stream1.packet.header.data.set(hex_data=Hex(header_data1)),
-                my_stream2.tpld_id.set(1),
-                # Configure the packet size
-                my_stream2.packet.length.set(length_type=enums.LengthType.INCREMENTING, min_val=100, max_val=1000),
-                my_stream2.packet.header.protocol.set(
-                    segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN]
-                ),
-                # Enable streams
-                my_stream2.enable.set_on(),
-                # Configure the stream rate
-                # my_stream2.rate.fraction.set(stream_rate_ppm=100000),
-                # my_stream2.rate.l2bps.set(l2_bps=1e9),
-                my_stream2.rate.pps.set(stream_rate_pps=1000),
-                # my_stream2.packet.limit.set(packet_count=10000),
-                my_stream2.packet.header.data.set(hex_data=Hex(header_data2)),
-            )
-            await asyncio.sleep(1)
+        await asyncio.gather(
+            # Create the TPLD index of stream
+            my_stream1.tpld_id.set(0),
+            # Configure the packet size
+            my_stream1.packet.length.set(length_type=enums.LengthType.FIXED, min_val=1000, max_val=1000),
+            my_stream1.packet.header.protocol.set(segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN]),
+            # Enable streams
+            my_stream1.enable.set_on(),
+            # Configure the stream rate
+            # my_stream1.rate.fraction.set(stream_rate_ppm=100000),
+            # my_stream1.rate.l2bps.set(l2_bps=1e9),
+            my_stream1.rate.pps.set(stream_rate_pps=1000),
+            # my_stream.packet.limit.set(packet_count=10000),
+            my_stream1.packet.header.data.set(hex_data=Hex(header_data1)),
+            my_stream2.tpld_id.set(1),
+            # Configure the packet size
+            my_stream2.packet.length.set(length_type=enums.LengthType.INCREMENTING, min_val=100, max_val=1000),
+            my_stream2.packet.header.protocol.set(segments=[enums.ProtocolOption.ETHERNET, enums.ProtocolOption.VLAN]),
+            # Enable streams
+            my_stream2.enable.set_on(),
+            # Configure the stream rate
+            # my_stream2.rate.fraction.set(stream_rate_ppm=100000),
+            # my_stream2.rate.l2bps.set(l2_bps=1e9),
+            my_stream2.rate.pps.set(stream_rate_pps=1000),
+            # my_stream2.packet.limit.set(packet_count=10000),
+            my_stream2.packet.header.data.set(hex_data=Hex(header_data2)),
+        )
+        await asyncio.sleep(1)
 
-            # clear port statistics
-            logging.info("Clearing statistics")
-            await asyncio.gather(
-                port_obj_1.statistics.tx.clear.set(),
-                port_obj_1.statistics.rx.clear.set(),
-                port_obj_2.statistics.tx.clear.set(),
-                port_obj_2.statistics.rx.clear.set(),
-            )
+        # clear port statistics
+        logging.info("Clearing statistics")
+        await asyncio.gather(
+            port_obj_1.statistics.tx.clear.set(),
+            port_obj_1.statistics.rx.clear.set(),
+            port_obj_2.statistics.tx.clear.set(),
+            port_obj_2.statistics.rx.clear.set(),
+        )
 
-            # start traffic on the ports
-            logging.info("Starting traffic")
-            await asyncio.gather(port_obj_1.traffic.state.set_start(), port_obj_2.traffic.state.set_start())
+        # start traffic on the ports
+        logging.info("Starting traffic")
+        await asyncio.gather(port_obj_1.traffic.state.set_start(), port_obj_2.traffic.state.set_start())
 
-            # let traffic run for the configured duration
-            logging.info(f"Wait for {duration} seconds...")
+        # let traffic run for the configured duration
+        logging.info(f"Wait for {duration} seconds...")
 
-            # The background task collects live statistics and sets the event when the duration has elapsed.
-            stop_event = asyncio.Event()
-            stats_task = asyncio.create_task(statistics_background_task(port_obj_1, port_obj_2, duration, stop_event))
-            await stop_event.wait()
-            await stats_task
+        # The background task collects live statistics and sets the event when the duration has elapsed.
+        stop_event = asyncio.Event()
+        stats_task = asyncio.create_task(statistics_background_task(port_obj_1, port_obj_2, duration, stop_event))
+        await stop_event.wait()
+        await stats_task
 
-            # stop traffic on the Tx port
-            logging.info("Stopping traffic..")
-            await asyncio.gather(port_obj_1.traffic.state.set_stop(), port_obj_2.traffic.state.set_stop())
-            await asyncio.sleep(2)
+        # stop traffic on the Tx port
+        logging.info("Stopping traffic..")
+        await asyncio.gather(port_obj_1.traffic.state.set_stop(), port_obj_2.traffic.state.set_stop())
+        await asyncio.sleep(2)
 
-            # final statistics
-            await final_statistic_fetcher(port_obj_1, port_obj_2)
+        # final statistics
+        await final_statistic_fetcher(port_obj_1, port_obj_2)
 
-            logging.info("Free ports")
+        logging.info("Free ports")
+
+        # Release the ports.
+        await mgmt.release_ports(ports=[port_obj_1, port_obj_2])
 
     # done
     logging.info("Test done")

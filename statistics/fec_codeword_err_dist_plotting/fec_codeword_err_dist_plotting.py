@@ -23,7 +23,7 @@ from xoa_driver import enums, modules, utils
 from xoa_driver.hlfuncs import mgmt
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -80,106 +80,110 @@ async def fec_codeword_err_dist_plotting(
             logging.info("Abort")
             return None
 
-        # Forcibly reserve and reset all ports on the module. They are released when the block exits.
+        # Forcibly reserve and reset all ports on the module.
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
         resp = await module_obj.revision.get()  # type: ignore
         module_module_name = resp.revision
-        async with reserved_ports(tester, [f"{module_str}/*"]) as port_objs:
-            port_cnt = len(port_objs)
-            await asyncio.sleep(1)
+        port_objs = await mgmt.obtain_ports_by_ids(tester=tester, port_ids=[f"{module_str}/*"])
+        await mgmt.reserve_ports(ports=list(port_objs), reset=True)
+        port_cnt = len(port_objs)
+        await asyncio.sleep(1)
 
-            # figure config
-            plt.ion()
-            fig = plt.figure(constrained_layout=True)
-            fig.suptitle(f"{figure_title}\nChassis {chassis}, Module {module_str}, {module_module_name}")
+        # figure config
+        plt.ion()
+        fig = plt.figure(constrained_layout=True)
+        fig.suptitle(f"{figure_title}\nChassis {chassis}, Module {module_str}, {module_module_name}")
 
-            # grid spec
-            if port_cnt == 1:
-                gs = fig.add_gridspec(nrows=1, ncols=1)
-            if port_cnt > 1:
-                gs = fig.add_gridspec(nrows=math.ceil(port_cnt / 2), ncols=2)
+        # grid spec
+        if port_cnt == 1:
+            gs = fig.add_gridspec(nrows=1, ncols=1)
+        if port_cnt > 1:
+            gs = fig.add_gridspec(nrows=math.ceil(port_cnt / 2), ncols=2)
 
-            # add subplots
-            pre_fec_subplots = []
+        # add subplots
+        pre_fec_subplots = []
+        for i in range(port_cnt):
+            pre_fec_subplots.append(fig.add_subplot(gs[i % gs.nrows, int(i / gs.nrows)]))  # type: ignore
+
+        # set x and y label for each subplot
+        for i in range(port_cnt):
+            pre_fec_subplots[i].set(xlabel="Symbol Errors", ylabel=f"FEC Codewords ({module_str}/{i}) (log10)")
+
+        # set FEC mode on
+        logging.info(f"Set FEC Mode = {fec_mode.name}")
+        for p in port_objs:
+            await p.layer1.pcs.fec_mode.set(mode=fec_mode)  # type: ignore
+
+        # clear FEC counter
+        logging.info("Clear FEC counter")
+        for p in port_objs:
+            await p.layer1.pcs.clear.set()  # type: ignore
+
+        # query FEC Totals and Pre-FEC Error Distribution
+        plot_count = math.ceil(plotting_duration / plotting_interval)
+        pre_fec_error_dist_data = [[0] * 17] * port_cnt
+        print(len(pre_fec_subplots))
+        for _ in range(plot_count):
+            logging.info("PRE-FEC ERROR DISTRIBUTION")
             for i in range(port_cnt):
-                pre_fec_subplots.append(fig.add_subplot(gs[i % gs.nrows, int(i / gs.nrows)]))  # type: ignore
+                port_obj = port_objs[i]
+                logging.info(f"Port {port_obj.kind.module_id}/{port_obj.kind.port_id}")
+                _total_status, _fec_status = await utils.apply(
+                    port_obj.layer1.pcs.fec_symbol_status.total_status.get(),  # type: ignore
+                    port_obj.layer1.pcs.fec_symbol_status.fec_status.get(),  # type: ignore
+                )
+                n = _fec_status.data_count - 2
+                for j in range(n):
+                    logging.info(f"  FEC Blocks (Symbol Errors = {j}): {_fec_status.stats[j]}")
+                logging.info(f"  FEC Blocks (Symbol Errors > {n - 1}): {_fec_status.stats[n]}")
 
-            # set x and y label for each subplot
-            for i in range(port_cnt):
-                pre_fec_subplots[i].set(xlabel="Symbol Errors", ylabel=f"FEC Codewords ({module_str}/{i}) (log10)")
+                x_axis = [str(x) for x in range(n)]
+                x_axis.append(f"> {n - 1}")
+                color_array = ["y"] * (n - 1)
+                color_array.insert(0, "g")
+                color_array.append("r")
 
-            # set FEC mode on
-            logging.info(f"Set FEC Mode = {fec_mode.name}")
-            for p in port_objs:
-                await p.layer1.pcs.fec_mode.set(mode=fec_mode)  # type: ignore
+                pre_fec_error_dist_data[i] = [
+                    x + y for x, y in zip(pre_fec_error_dist_data[i], _fec_status.stats[0 : n + 1])
+                ]
+                pre_fec_ber_str = ""
+                if _total_status.total_pre_fec_ber == 0:
+                    _pre_fec_ber = 0
+                    pre_fec_ber_str = f"Pre-FEC BER = {_pre_fec_ber}"
+                else:
+                    _pre_fec_ber = abs(1 / _total_status.total_pre_fec_ber)
+                    pre_fec_ber_str = f"Pre-FEC BER = {_pre_fec_ber}"
 
-            # clear FEC counter
+                pre_fec_subplots[i].cla()
+                pre_fec_subplots[i].relim()
+                pre_fec_subplots[i].autoscale_view()
+                pre_fec_subplots[i].set(xlabel="Symbol Errors", ylabel=f"FEC Codewords ({module_str}/{i})")
+                pre_fec_error_dist_data_log10 = []
+                for x in pre_fec_error_dist_data[i]:
+                    if x > 0:
+                        pre_fec_error_dist_data_log10.append(np.log10(x))
+                    else:
+                        pre_fec_error_dist_data_log10.append(0)
+                print(pre_fec_error_dist_data_log10)
+                tmp = pre_fec_subplots[i].bar(
+                    x=x_axis,
+                    height=pre_fec_error_dist_data_log10,
+                    color=color_array,
+                )
+                pre_fec_subplots[i].bar_label(container=tmp, fmt="%.1f")
+                x0, xmax = pre_fec_subplots[i].get_xbound()
+                y0, ymax = pre_fec_subplots[i].get_ybound()
+
+                pre_fec_subplots[i].text((x0 + xmax) * 0.7, (y0 + ymax) * 0.9, pre_fec_ber_str, fontsize="small")
+
+            plt.show()
             logging.info("Clear FEC counter")
             for p in port_objs:
                 await p.layer1.pcs.clear.set()  # type: ignore
+            plt.pause(plotting_interval)
 
-            # query FEC Totals and Pre-FEC Error Distribution
-            plot_count = math.ceil(plotting_duration / plotting_interval)
-            pre_fec_error_dist_data = [[0] * 17] * port_cnt
-            print(len(pre_fec_subplots))
-            for _ in range(plot_count):
-                logging.info("PRE-FEC ERROR DISTRIBUTION")
-                for i in range(port_cnt):
-                    port_obj = port_objs[i]
-                    logging.info(f"Port {port_obj.kind.module_id}/{port_obj.kind.port_id}")
-                    _total_status, _fec_status = await utils.apply(
-                        port_obj.layer1.pcs.fec_symbol_status.total_status.get(),  # type: ignore
-                        port_obj.layer1.pcs.fec_symbol_status.fec_status.get(),  # type: ignore
-                    )
-                    n = _fec_status.data_count - 2
-                    for j in range(n):
-                        logging.info(f"  FEC Blocks (Symbol Errors = {j}): {_fec_status.stats[j]}")
-                    logging.info(f"  FEC Blocks (Symbol Errors > {n - 1}): {_fec_status.stats[n]}")
-
-                    x_axis = [str(x) for x in range(n)]
-                    x_axis.append(f"> {n - 1}")
-                    color_array = ["y"] * (n - 1)
-                    color_array.insert(0, "g")
-                    color_array.append("r")
-
-                    pre_fec_error_dist_data[i] = [
-                        x + y for x, y in zip(pre_fec_error_dist_data[i], _fec_status.stats[0 : n + 1])
-                    ]
-                    pre_fec_ber_str = ""
-                    if _total_status.total_pre_fec_ber == 0:
-                        _pre_fec_ber = 0
-                        pre_fec_ber_str = f"Pre-FEC BER = {_pre_fec_ber}"
-                    else:
-                        _pre_fec_ber = abs(1 / _total_status.total_pre_fec_ber)
-                        pre_fec_ber_str = f"Pre-FEC BER = {_pre_fec_ber}"
-
-                    pre_fec_subplots[i].cla()
-                    pre_fec_subplots[i].relim()
-                    pre_fec_subplots[i].autoscale_view()
-                    pre_fec_subplots[i].set(xlabel="Symbol Errors", ylabel=f"FEC Codewords ({module_str}/{i})")
-                    pre_fec_error_dist_data_log10 = []
-                    for x in pre_fec_error_dist_data[i]:
-                        if x > 0:
-                            pre_fec_error_dist_data_log10.append(np.log10(x))
-                        else:
-                            pre_fec_error_dist_data_log10.append(0)
-                    print(pre_fec_error_dist_data_log10)
-                    tmp = pre_fec_subplots[i].bar(
-                        x=x_axis,
-                        height=pre_fec_error_dist_data_log10,
-                        color=color_array,
-                    )
-                    pre_fec_subplots[i].bar_label(container=tmp, fmt="%.1f")
-                    x0, xmax = pre_fec_subplots[i].get_xbound()
-                    y0, ymax = pre_fec_subplots[i].get_ybound()
-
-                    pre_fec_subplots[i].text((x0 + xmax) * 0.7, (y0 + ymax) * 0.9, pre_fec_ber_str, fontsize="small")
-
-                plt.show()
-                logging.info("Clear FEC counter")
-                for p in port_objs:
-                    await p.layer1.pcs.clear.set()  # type: ignore
-                plt.pause(plotting_interval)
+        # Release the ports.
+        await mgmt.release_ports(ports=list(port_objs))
 
 
 async def main() -> None:

@@ -23,7 +23,7 @@ from xoa_driver.hlfuncs import headers, mgmt
 from xoa_driver.misc import Hex
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # RoCEv2 header classes from the local headers.py next to this script
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -103,115 +103,117 @@ class XenaRoCEv2Emulator:
                 logging.warning(f"Module {_mid} is E100 Chimera module. Abort.")
                 return
 
-            # reserve and reset the port. It is released when the block exits.
+            # reserve and reset the port.
             await mgmt.release_modules(modules=[module_obj], should_release_ports=True)
-            async with reserved_ports(tester, [port_str]) as (port_obj,):
-                await asyncio.sleep(delay_after_reset)
+            port_obj = await mgmt.obtain_port_by_id(tester=tester, port_id=port_str)
+            await mgmt.reserve_ports(ports=[port_obj], reset=True)
+            await asyncio.sleep(delay_after_reset)
 
-                logging.info(f"Configure port {port_str}")
-                await utils.apply(
-                    port_obj.comment.set(comment=f"{ipver.upper()} RoCEv2 RC SEND"),
-                    port_obj.tx_config.enable.set_on(),
-                    port_obj.latency_config.offset.set(offset=0),
-                    port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
-                    port_obj.tx_config.burst_period.set(burst_period=0),
-                    port_obj.max_header_length.set(max_header_length=128),
-                    port_obj.net_config.mac.autotrain.set(interval=0),
-                    port_obj.loopback.set_none(),  # If you want loopback the port TX to its own RX, change it to set_txoff2rx()
-                    port_obj.checksum.set(offset=0),
-                    port_obj.tx_config.delay.set(delay_val=0),
-                    port_obj.tpld_mode.set_normal(),
-                    port_obj.payload_mode.set_cdf(),
+            logging.info(f"Configure port {port_str}")
+            await utils.apply(
+                port_obj.comment.set(comment=f"{ipver.upper()} RoCEv2 RC SEND"),
+                port_obj.tx_config.enable.set_on(),
+                port_obj.latency_config.offset.set(offset=0),
+                port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
+                port_obj.tx_config.burst_period.set(burst_period=0),
+                port_obj.max_header_length.set(max_header_length=128),
+                port_obj.net_config.mac.autotrain.set(interval=0),
+                port_obj.loopback.set_none(),  # If you want loopback the port TX to its own RX, change it to set_txoff2rx()
+                port_obj.checksum.set(offset=0),
+                port_obj.tx_config.delay.set(delay_val=0),
+                port_obj.tpld_mode.set_normal(),
+                port_obj.payload_mode.set_cdf(),
+            )
+
+            # --------------------------------------
+            # Configure base_stream on the txport
+            # --------------------------------------
+            logging.info(f"   Configure RC SEND stream on port {port_str}")
+
+            base_stream = await port_obj.streams.create()
+
+            eth = headers.Ethernet()
+            eth.src_mac = src_mac
+            eth.dst_mac = dst_mac
+            if ipver == "ipv6":
+                eth.ethertype = headers.EtherType.IPv6
+                ip = headers.IPV6()
+                ip.src = src_ip
+                ip.dst = dst_ip
+                ip.next_header = headers.IPProtocol.UDP
+            else:
+                eth.ethertype = headers.EtherType.IPv4
+                ip = headers.IPV4()
+                ip.src = src_ip
+                ip.dst = dst_ip
+                ip.proto = headers.IPProtocol.UDP
+            udp = headers.UDP()
+            udp.src_port = 4791
+            udp.dst_port = 4791
+            ib = IB()
+            ib.bth.opcode = BTHOpcode.RC_SEND_FIRST
+            ib.bth.destqp = dst_qp
+            ib.bth.psn = 0
+            _raw_header = "RAW_" + str(int(len(str(ib)) / 2))
+            udp.length = frame_size - int(len(str(eth)) / 2 + len(str(ip)) / 2) - 4
+
+            total_frames = int(frames_per_flow * flow_repeat)
+            stream_rate_ppm = int(rocev2_rate_frac * 1_000_000)
+            await utils.apply(
+                base_stream.enable.set_on(),
+                base_stream.packet.limit.set(packet_count=total_frames),
+                base_stream.comment.set(f"{ipver.upper()} RC SEND"),
+                base_stream.rate.fraction.set(stream_rate_ppm=stream_rate_ppm),
+                base_stream.packet.length.set(
+                    length_type=enums.LengthType.FIXED, min_val=frame_size, max_val=frame_size
+                ),
+                base_stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("AABBCCDD")),
+                base_stream.tpld_id.set(test_payload_identifier=base_stream.kind.index_id),
+                base_stream.insert_packets_checksum.set_on(),
+            )
+            if ipver == "ipv6":
+                await base_stream.packet.header.protocol.set(
+                    segments=[
+                        enums.ProtocolOption.ETHERNET,
+                        enums.ProtocolOption.IPV6,
+                        enums.ProtocolOption.UDP,
+                        enums.ProtocolOption[_raw_header],
+                    ]
                 )
-
-                # --------------------------------------
-                # Configure base_stream on the txport
-                # --------------------------------------
-                logging.info(f"   Configure RC SEND stream on port {port_str}")
-
-                base_stream = await port_obj.streams.create()
-
-                eth = headers.Ethernet()
-                eth.src_mac = src_mac
-                eth.dst_mac = dst_mac
-                if ipver == "ipv6":
-                    eth.ethertype = headers.EtherType.IPv6
-                    ip = headers.IPV6()
-                    ip.src = src_ip
-                    ip.dst = dst_ip
-                    ip.next_header = headers.IPProtocol.UDP
-                else:
-                    eth.ethertype = headers.EtherType.IPv4
-                    ip = headers.IPV4()
-                    ip.src = src_ip
-                    ip.dst = dst_ip
-                    ip.proto = headers.IPProtocol.UDP
-                udp = headers.UDP()
-                udp.src_port = 4791
-                udp.dst_port = 4791
-                ib = IB()
-                ib.bth.opcode = BTHOpcode.RC_SEND_FIRST
-                ib.bth.destqp = dst_qp
-                ib.bth.psn = 0
-                _raw_header = "RAW_" + str(int(len(str(ib)) / 2))
-                udp.length = frame_size - int(len(str(eth)) / 2 + len(str(ip)) / 2) - 4
-
-                total_frames = int(frames_per_flow * flow_repeat)
-                stream_rate_ppm = int(rocev2_rate_frac * 1_000_000)
-                await utils.apply(
-                    base_stream.enable.set_on(),
-                    base_stream.packet.limit.set(packet_count=total_frames),
-                    base_stream.comment.set(f"{ipver.upper()} RC SEND"),
-                    base_stream.rate.fraction.set(stream_rate_ppm=stream_rate_ppm),
-                    base_stream.packet.length.set(
-                        length_type=enums.LengthType.FIXED, min_val=frame_size, max_val=frame_size
-                    ),
-                    base_stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("AABBCCDD")),
-                    base_stream.tpld_id.set(test_payload_identifier=base_stream.kind.index_id),
-                    base_stream.insert_packets_checksum.set_on(),
+            else:
+                await base_stream.packet.header.protocol.set(
+                    segments=[
+                        enums.ProtocolOption.ETHERNET,
+                        enums.ProtocolOption.IP,
+                        enums.ProtocolOption.UDP,
+                        enums.ProtocolOption[_raw_header],
+                    ]
                 )
-                if ipver == "ipv6":
-                    await base_stream.packet.header.protocol.set(
-                        segments=[
-                            enums.ProtocolOption.ETHERNET,
-                            enums.ProtocolOption.IPV6,
-                            enums.ProtocolOption.UDP,
-                            enums.ProtocolOption[_raw_header],
-                        ]
-                    )
-                else:
-                    await base_stream.packet.header.protocol.set(
-                        segments=[
-                            enums.ProtocolOption.ETHERNET,
-                            enums.ProtocolOption.IP,
-                            enums.ProtocolOption.UDP,
-                            enums.ProtocolOption[_raw_header],
-                        ]
-                    )
-                await base_stream.packet.header.data.set(hex_data=Hex(str(eth) + str(ip) + str(udp) + str(ib)))
+            await base_stream.packet.header.data.set(hex_data=Hex(str(eth) + str(ip) + str(udp) + str(ib)))
 
-                # Configure a modifier on the base_stream
-                await base_stream.packet.header.modifiers.configure(1)
+            # Configure a modifier on the base_stream
+            await base_stream.packet.header.modifiers.configure(1)
 
-                # Modifier on the SQN
-                modifier = base_stream.packet.header.modifiers.obtain(0)
-                sqn_pos = int(len(str(eth) + str(ip) + str(udp)) / 2) + 10
-                await modifier.specification.set(
-                    position=sqn_pos, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
-                )
-                await modifier.range.set(min_val=1, step=1, max_val=frames_per_flow)
+            # Modifier on the SQN
+            modifier = base_stream.packet.header.modifiers.obtain(0)
+            sqn_pos = int(len(str(eth) + str(ip) + str(udp)) / 2) + 10
+            await modifier.specification.set(
+                position=sqn_pos, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
+            )
+            await modifier.range.set(min_val=1, step=1, max_val=frames_per_flow)
 
-                # configure CDFs
-                await base_stream.cdf.count.set(cdf_count=frames_per_flow)
-                await base_stream.cdf.offset.set(offset=int(len(str(eth) + str(ip) + str(udp)) / 2))
-                await base_stream.cdf.data(cdf_index=0).set(hex_data=Hex("0010"))
-                for i in range(1, frames_per_flow):
-                    await base_stream.cdf.data(cdf_index=i).set(hex_data=Hex("0110"))
-                await base_stream.cdf.data(cdf_index=frames_per_flow - 1).set(hex_data=Hex("0210"))
+            # configure CDFs
+            await base_stream.cdf.count.set(cdf_count=frames_per_flow)
+            await base_stream.cdf.offset.set(offset=int(len(str(eth) + str(ip) + str(udp)) / 2))
+            await base_stream.cdf.data(cdf_index=0).set(hex_data=Hex("0010"))
+            for i in range(1, frames_per_flow):
+                await base_stream.cdf.data(cdf_index=i).set(hex_data=Hex("0110"))
+            await base_stream.cdf.data(cdf_index=frames_per_flow - 1).set(hex_data=Hex("0210"))
 
-                await port_obj.transceiver.access_rw(page_address=2000, register_address=0xF0036).set(
-                    value=Hex("00000001")
-                )
+            await port_obj.transceiver.access_rw(page_address=2000, register_address=0xF0036).set(value=Hex("00000001"))
+
+            # Release the port.
+            await mgmt.release_ports(ports=[port_obj])
 
             logging.info("Configuration complete")
 
@@ -262,99 +264,103 @@ class XenaRoCEv2Emulator:
                 logging.warning(f"Module {_mid} is E100 Chimera module. Abort.")
                 return
 
-            # reserve and reset the port. It is released when the block exits.
+            # reserve and reset the port.
             await mgmt.release_modules(modules=[module_obj], should_release_ports=True)
-            async with reserved_ports(tester, [port_str]) as (port_obj,):
-                await asyncio.sleep(delay_after_reset)
+            port_obj = await mgmt.obtain_port_by_id(tester=tester, port_id=port_str)
+            await mgmt.reserve_ports(ports=[port_obj], reset=True)
+            await asyncio.sleep(delay_after_reset)
 
-                logging.info(f"Configure port {port_str}")
-                await utils.apply(
-                    port_obj.comment.set(comment=f"{ipver.upper()} RoCEv2 UD SEND"),
-                    port_obj.tx_config.enable.set_on(),
-                    port_obj.latency_config.offset.set(offset=0),
-                    port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
-                    port_obj.tx_config.burst_period.set(burst_period=0),
-                    port_obj.max_header_length.set(max_header_length=128),
-                    port_obj.net_config.mac.autotrain.set(interval=0),
-                    port_obj.loopback.set_none(),  # If you want loopback the port TX to its own RX, change it to set_txoff2rx()
-                    port_obj.checksum.set(offset=0),
-                    port_obj.tx_config.delay.set(delay_val=0),
-                    port_obj.tpld_mode.set_normal(),
+            logging.info(f"Configure port {port_str}")
+            await utils.apply(
+                port_obj.comment.set(comment=f"{ipver.upper()} RoCEv2 UD SEND"),
+                port_obj.tx_config.enable.set_on(),
+                port_obj.latency_config.offset.set(offset=0),
+                port_obj.latency_config.mode.set(mode=enums.LatencyMode.LAST2LAST),
+                port_obj.tx_config.burst_period.set(burst_period=0),
+                port_obj.max_header_length.set(max_header_length=128),
+                port_obj.net_config.mac.autotrain.set(interval=0),
+                port_obj.loopback.set_none(),  # If you want loopback the port TX to its own RX, change it to set_txoff2rx()
+                port_obj.checksum.set(offset=0),
+                port_obj.tx_config.delay.set(delay_val=0),
+                port_obj.tpld_mode.set_normal(),
+            )
+
+            base_stream = await port_obj.streams.create()
+
+            eth = headers.Ethernet()
+            eth.src_mac = src_mac
+            eth.dst_mac = dst_mac
+            if ipver == "ipv6":
+                eth.ethertype = headers.EtherType.IPv6
+                ip = headers.IPV6()
+                ip.src = src_ip
+                ip.dst = dst_ip
+                ip.next_header = headers.IPProtocol.UDP
+            else:
+                eth.ethertype = headers.EtherType.IPv4
+                ip = headers.IPV4()
+                ip.src = src_ip
+                ip.dst = dst_ip
+                ip.proto = headers.IPProtocol.UDP
+            udp = headers.UDP()
+            udp.src_port = 4791
+            udp.dst_port = 4791
+            ib = IB()
+            ib.bth.opcode = BTHOpcode.UD_SEND_ONLY
+            ib.bth.destqp = dst_qp
+            ib.bth.psn = 0
+            ib.deth.src_qp = src_qp
+            ib.deth.q_key = q_key
+            _raw_header = "RAW_" + str(int(len(str(ib)) / 2))
+            udp.length = frame_size - int(len(str(eth)) / 2 + len(str(ip)) / 2) - 4
+
+            total_frames = int(frames_per_flow * flow_repeat)
+            stream_rate_ppm = int(rocev2_rate_frac * 1_000_000)
+            await utils.apply(
+                base_stream.enable.set_on(),
+                base_stream.packet.limit.set(packet_count=total_frames),
+                base_stream.comment.set(f"{ipver.upper()} UD SEND"),
+                base_stream.rate.fraction.set(stream_rate_ppm=stream_rate_ppm),
+                base_stream.packet.length.set(
+                    length_type=enums.LengthType.FIXED, min_val=frame_size, max_val=frame_size
+                ),
+                base_stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("AABBCCDD")),
+                base_stream.tpld_id.set(test_payload_identifier=base_stream.kind.index_id),
+                base_stream.insert_packets_checksum.set_on(),
+            )
+            if ipver == "ipv6":
+                await base_stream.packet.header.protocol.set(
+                    segments=[
+                        enums.ProtocolOption.ETHERNET,
+                        enums.ProtocolOption.IPV6,
+                        enums.ProtocolOption.UDP,
+                        enums.ProtocolOption[_raw_header],
+                    ]
                 )
-
-                base_stream = await port_obj.streams.create()
-
-                eth = headers.Ethernet()
-                eth.src_mac = src_mac
-                eth.dst_mac = dst_mac
-                if ipver == "ipv6":
-                    eth.ethertype = headers.EtherType.IPv6
-                    ip = headers.IPV6()
-                    ip.src = src_ip
-                    ip.dst = dst_ip
-                    ip.next_header = headers.IPProtocol.UDP
-                else:
-                    eth.ethertype = headers.EtherType.IPv4
-                    ip = headers.IPV4()
-                    ip.src = src_ip
-                    ip.dst = dst_ip
-                    ip.proto = headers.IPProtocol.UDP
-                udp = headers.UDP()
-                udp.src_port = 4791
-                udp.dst_port = 4791
-                ib = IB()
-                ib.bth.opcode = BTHOpcode.UD_SEND_ONLY
-                ib.bth.destqp = dst_qp
-                ib.bth.psn = 0
-                ib.deth.src_qp = src_qp
-                ib.deth.q_key = q_key
-                _raw_header = "RAW_" + str(int(len(str(ib)) / 2))
-                udp.length = frame_size - int(len(str(eth)) / 2 + len(str(ip)) / 2) - 4
-
-                total_frames = int(frames_per_flow * flow_repeat)
-                stream_rate_ppm = int(rocev2_rate_frac * 1_000_000)
-                await utils.apply(
-                    base_stream.enable.set_on(),
-                    base_stream.packet.limit.set(packet_count=total_frames),
-                    base_stream.comment.set(f"{ipver.upper()} UD SEND"),
-                    base_stream.rate.fraction.set(stream_rate_ppm=stream_rate_ppm),
-                    base_stream.packet.length.set(
-                        length_type=enums.LengthType.FIXED, min_val=frame_size, max_val=frame_size
-                    ),
-                    base_stream.payload.content.set(payload_type=enums.PayloadType.PATTERN, hex_data=Hex("AABBCCDD")),
-                    base_stream.tpld_id.set(test_payload_identifier=base_stream.kind.index_id),
-                    base_stream.insert_packets_checksum.set_on(),
+            else:
+                await base_stream.packet.header.protocol.set(
+                    segments=[
+                        enums.ProtocolOption.ETHERNET,
+                        enums.ProtocolOption.IP,
+                        enums.ProtocolOption.UDP,
+                        enums.ProtocolOption[_raw_header],
+                    ]
                 )
-                if ipver == "ipv6":
-                    await base_stream.packet.header.protocol.set(
-                        segments=[
-                            enums.ProtocolOption.ETHERNET,
-                            enums.ProtocolOption.IPV6,
-                            enums.ProtocolOption.UDP,
-                            enums.ProtocolOption[_raw_header],
-                        ]
-                    )
-                else:
-                    await base_stream.packet.header.protocol.set(
-                        segments=[
-                            enums.ProtocolOption.ETHERNET,
-                            enums.ProtocolOption.IP,
-                            enums.ProtocolOption.UDP,
-                            enums.ProtocolOption[_raw_header],
-                        ]
-                    )
-                await base_stream.packet.header.data.set(hex_data=Hex(str(eth) + str(ip) + str(udp) + str(ib)))
+            await base_stream.packet.header.data.set(hex_data=Hex(str(eth) + str(ip) + str(udp) + str(ib)))
 
-                # Configure a modifier on the base_stream
-                await base_stream.packet.header.modifiers.configure(1)
+            # Configure a modifier on the base_stream
+            await base_stream.packet.header.modifiers.configure(1)
 
-                # Modifier on the SQN
-                modifier = base_stream.packet.header.modifiers.obtain(0)
-                sqn_pos = int(len(str(eth) + str(ip) + str(udp)) / 2) + 10
-                await modifier.specification.set(
-                    position=sqn_pos, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
-                )
-                await modifier.range.set(min_val=1, step=1, max_val=frames_per_flow)
+            # Modifier on the SQN
+            modifier = base_stream.packet.header.modifiers.obtain(0)
+            sqn_pos = int(len(str(eth) + str(ip) + str(udp)) / 2) + 10
+            await modifier.specification.set(
+                position=sqn_pos, mask=Hex("FFFF0000"), action=enums.ModifierAction.INC, repetition=1
+            )
+            await modifier.range.set(min_val=1, step=1, max_val=frames_per_flow)
+
+            # Release the port.
+            await mgmt.release_ports(ports=[port_obj])
 
             logging.info("Configuration complete")
 

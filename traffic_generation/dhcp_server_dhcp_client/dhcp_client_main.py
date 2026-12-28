@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 from xoa_driver import modules
+from xoa_driver.hlfuncs import mgmt
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # dhcp_core package next to this script
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -56,21 +57,25 @@ async def run_dhcp_client_sample(
         if isinstance(module_obj, modules.E100ChimeraModule):
             raise TypeError(f"Expected a GenericL23Port, got a port on {type(module_obj)}")
 
-        # reserve the port. It is released when the block exits.
-        async with reserved_ports(tester, [port_str]) as (port_obj,):
-            dhcp_handler = DhcpClient(port_obj)
-            ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses(
-                base_mac, num_requests, num_retries, timeout_msec
-            )
+        # reserve the port.
+        port_obj = await mgmt.obtain_port_by_id(tester=tester, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+        dhcp_handler = DhcpClient(port_obj)
+        ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses(
+            base_mac, num_requests, num_retries, timeout_msec
+        )
 
-            if ret_error == DhcpClient.Error.Success:
-                print("The DHCP process ran Successfully")
-                print(f"Number of Success: {num_success}, Number of Failure: {num_faliure}")
-            else:
-                print("Failed to run the DHCP process")
+        if ret_error == DhcpClient.Error.Success:
+            print("The DHCP process ran Successfully")
+            print(f"Number of Success: {num_success}, Number of Failure: {num_faliure}")
+        else:
+            print("Failed to run the DHCP process")
 
-            for src_mac, dhcp_session in address_dict.items():
-                print(f"{src_mac} -> {dhcp_session.offered_ip_addr}")
+        for src_mac, dhcp_session in address_dict.items():
+            print(f"{src_mac} -> {dhcp_session.offered_ip_addr}")
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
 
 async def main() -> None:

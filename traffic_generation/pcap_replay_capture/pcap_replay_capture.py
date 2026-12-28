@@ -23,7 +23,7 @@ from xoa_driver.hlfuncs import mgmt
 from xoa_driver.misc import Hex
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -59,52 +59,58 @@ async def pcap_replay_capture(
         if isinstance(capture_module_obj, modules.E100ChimeraModule):
             return None
 
-        # reserve the port objects. They are released when the block exits.
+        # reserve the port objects.
         await mgmt.release_modules(modules=[replay_module_obj, capture_module_obj], should_release_ports=False)
-        async with reserved_ports(tester, [replay_port_str, capture_port_str]) as (replay_port_obj, capture_port_obj):
-            # configure capture trigger criteria
-            await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.STOP)
-            await capture_port_obj.capturer.trigger.set(
-                start_criteria=enums.StartTrigger.ON,
-                start_criteria_filter=0,
-                stop_criteria=enums.StopTrigger.FULL,
-                stop_criteria_filter=0,
-            )
+        replay_port_obj, capture_port_obj = await mgmt.obtain_ports_by_ids(
+            tester=tester, port_ids=[replay_port_str, capture_port_str]
+        )
+        await mgmt.reserve_ports(ports=[replay_port_obj, capture_port_obj], reset=True)
+        # configure capture trigger criteria
+        await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.STOP)
+        await capture_port_obj.capturer.trigger.set(
+            start_criteria=enums.StartTrigger.ON,
+            start_criteria_filter=0,
+            stop_criteria=enums.StopTrigger.FULL,
+            stop_criteria_filter=0,
+        )
 
-            # configure packets to keep
-            await capture_port_obj.capturer.keep.set(kind=enums.PacketType.ALL, index=0, byte_count=-1)
+        # configure packets to keep
+        await capture_port_obj.capturer.keep.set(kind=enums.PacketType.ALL, index=0, byte_count=-1)
 
-            # start capture
-            await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.START)
+        # start capture
+        await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.START)
 
-            # start replay on the replay port
-            packet_list = rdpcap(filename=replay_file, count=-1)
-            for i in range(len(packet_list)):
-                pkt_hexstr = Raw(packet_list[i]).load.hex()
-                await replay_port_obj.tx_single_pkt.send.set(hex_data=Hex(pkt_hexstr))
-                logging.info(f"Send packet #{i}: {pkt_hexstr}")
+        # start replay on the replay port
+        packet_list = rdpcap(filename=replay_file, count=-1)
+        for i in range(len(packet_list)):
+            pkt_hexstr = Raw(packet_list[i]).load.hex()
+            await replay_port_obj.tx_single_pkt.send.set(hex_data=Hex(pkt_hexstr))
+            logging.info(f"Send packet #{i}: {pkt_hexstr}")
 
-            await asyncio.sleep(capture_wait)
+        await asyncio.sleep(capture_wait)
 
-            # stop capture
-            await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.STOP)
-            # await port.capturer.state.set_stop()  # this is a shortcut func
+        # stop capture
+        await capture_port_obj.capturer.state.set(on_off=enums.StartOrStop.STOP)
+        # await port.capturer.state.set_stop()  # this is a shortcut func
 
-            # check capture status
-            resp = await capture_port_obj.capturer.stats.get()
-            logging.info(f"Capture status: {'running' if resp.status == 0 else 'stopped'}")
-            logging.info(f"Number of captured packets: {resp.packets}")
+        # check capture status
+        resp = await capture_port_obj.capturer.stats.get()
+        logging.info(f"Capture status: {'running' if resp.status == 0 else 'stopped'}")
+        logging.info(f"Number of captured packets: {resp.packets}")
 
-            # read captures packets from the buffer and show them one by one
-            _packet_list = await capture_port_obj.capturer.obtain_captured()
-            cap_packet_list = []
-            for i in range(len(_packet_list)):
-                resp = await _packet_list[i].packet.get()
-                pkt_hexstr = resp.hex_data
-                logging.info(f"Capt packet # {i}: {pkt_hexstr}")
-                _pkt_bytes = bytes.fromhex(pkt_hexstr)
-                cap_packet_list.append(_pkt_bytes)
-            wrpcap(filename=capture_file, pkt=cap_packet_list)
+        # read captures packets from the buffer and show them one by one
+        _packet_list = await capture_port_obj.capturer.obtain_captured()
+        cap_packet_list = []
+        for i in range(len(_packet_list)):
+            resp = await _packet_list[i].packet.get()
+            pkt_hexstr = resp.hex_data
+            logging.info(f"Capt packet # {i}: {pkt_hexstr}")
+            _pkt_bytes = bytes.fromhex(pkt_hexstr)
+            cap_packet_list.append(_pkt_bytes)
+        wrpcap(filename=capture_file, pkt=cap_packet_list)
+
+        # Release the ports.
+        await mgmt.release_ports(ports=[replay_port_obj, capture_port_obj])
 
 
 async def main() -> None:

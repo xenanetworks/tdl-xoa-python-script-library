@@ -22,10 +22,11 @@ import sys
 from pathlib import Path
 
 from xoa_driver import modules
+from xoa_driver.hlfuncs import mgmt
 from xoa_driver.misc import Hex
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -49,49 +50,53 @@ async def xcvr_access(chassis: str, username: str, port_str: str, reset_wait: fl
         if isinstance(module_obj, modules.E100ChimeraModule):
             return None
 
-        # Reserve the port. It is released when the block exits.
-        async with reserved_ports(my_tester, [port_str]) as (port_obj,):
-            # Reset the port
-            await port_obj.reset.set()
+        # Reserve the port.
+        port_obj = await mgmt.obtain_port_by_id(tester=my_tester, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+        # Reset the port
+        await port_obj.reset.set()
 
-            await asyncio.sleep(reset_wait)
+        await asyncio.sleep(reset_wait)
 
-            # Read transceiver's temperature
-            temperature = await port_obj.transceiver.temperature.get()
-            logging.info(
-                f"Transceiver temperature: {temperature.integral_part + temperature.fractional_part / 256} degrees Celsius."
-            )
+        # Read transceiver's temperature
+        temperature = await port_obj.transceiver.temperature.get()
+        logging.info(
+            f"Transceiver temperature: {temperature.integral_part + temperature.fractional_part / 256} degrees Celsius."
+        )
 
-            # Read transceiver's register value (single read)
-            rx_power_lsb = await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).get()
-            logging.info(rx_power_lsb.value)
+        # Read transceiver's register value (single read)
+        rx_power_lsb = await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).get()
+        logging.info(rx_power_lsb.value)
 
-            # Write transceiver's register value (single write)
-            await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).set(Hex("FFFF"))
+        # Write transceiver's register value (single write)
+        await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).set(Hex("FFFF"))
 
-            # Read MII transceiver's register value (single operation)
-            rx_power_lsb = await port_obj.transceiver.access_mii(register_address=0x69).get()
-            logging.info(rx_power_lsb.value)
+        # Read MII transceiver's register value (single operation)
+        rx_power_lsb = await port_obj.transceiver.access_mii(register_address=0x69).get()
+        logging.info(rx_power_lsb.value)
 
-            # Write MII transceiver's register value (single operation)
-            await port_obj.transceiver.access_mii(register_address=0x69).set(Hex("FFFF"))
+        # Write MII transceiver's register value (single operation)
+        await port_obj.transceiver.access_mii(register_address=0x69).set(Hex("FFFF"))
 
-            # Read transceiver's register value (sequential read)
-            i2c_read = await port_obj.transceiver.access_rw_seq(
-                page_address=0xA2, register_address=0x69, byte_count=16
-            ).get()
-            logging.info(i2c_read.value)
+        # Read transceiver's register value (sequential read)
+        i2c_read = await port_obj.transceiver.access_rw_seq(
+            page_address=0xA2, register_address=0x69, byte_count=16
+        ).get()
+        logging.info(i2c_read.value)
 
-            # Write transceiver's register value (sequential write)
-            await port_obj.transceiver.access_rw_seq(page_address=0xA2, register_address=0x69, byte_count=16).set(
-                Hex("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF")
-            )
+        # Write transceiver's register value (sequential write)
+        await port_obj.transceiver.access_rw_seq(page_address=0xA2, register_address=0x69, byte_count=16).set(
+            Hex("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF")
+        )
 
-            # Read transceiver's register value (sequential read with bank)
-            i2c_read_bank = await port_obj.transceiver.access_rw_seq_bank(
-                bank_address=0x00, page_address=0x20, register_address=0x80, byte_count=1
-            ).get()
-            logging.info(i2c_read_bank.value)
+        # Read transceiver's register value (sequential read with bank)
+        i2c_read_bank = await port_obj.transceiver.access_rw_seq_bank(
+            bank_address=0x00, page_address=0x20, register_address=0x80, byte_count=1
+        ).get()
+        logging.info(i2c_read_bank.value)
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
 
 async def main() -> None:

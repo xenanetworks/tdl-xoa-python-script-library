@@ -22,7 +22,7 @@ from xoa_driver import enums, modules, utils
 from xoa_driver.hlfuncs import mgmt
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
-from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+from xoa_common import connect, setup_logging  # noqa: E402
 
 # ---------------------------
 # CONFIGURATION
@@ -75,141 +75,138 @@ async def siv_plot(
             logging.info(f"Module {_mid} is not Z800 Freya module. Abort.")
             return None
 
-        # Forcibly reserve and reset the port. It is released when the block exits.
+        # Forcibly reserve and reset the port.
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
-        async with reserved_ports(tester, [port_str]) as (port_obj,):
-            resp = await port_obj.capabilities.get()
-            max_serdes = resp.serdes_count
-            serdes_cnt_to_show = len(lanes)
-            if max(lanes) > 7:
-                logging.warning("Exceed max serdes index. Abort.")
-                return None
-            if serdes_cnt_to_show > max_serdes:
-                logging.warning("Exceed max serdes count. Abort.")
-                return None
-            if serdes_cnt_to_show == 0:
-                logging.warning("Nothing to show Abort.")
-                return None
+        port_obj = await mgmt.obtain_port_by_id(tester=tester, port_id=port_str)
+        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+        resp = await port_obj.capabilities.get()
+        max_serdes = resp.serdes_count
+        serdes_cnt_to_show = len(lanes)
+        if max(lanes) > 7:
+            logging.warning("Exceed max serdes index. Abort.")
+            await mgmt.release_ports(ports=[port_obj])
+            return None
+        if serdes_cnt_to_show > max_serdes:
+            logging.warning("Exceed max serdes count. Abort.")
+            await mgmt.release_ports(ports=[port_obj])
+            return None
+        if serdes_cnt_to_show == 0:
+            logging.warning("Nothing to show Abort.")
+            await mgmt.release_ports(ports=[port_obj])
+            return None
 
-            # figure config
-            plt.ion()
-            fig = plt.figure(constrained_layout=True)
-            fig.suptitle(f"{figure_title}\nChassis {chassis}, Port {port_str}, L={lanes}, D={density}")
+        # figure config
+        plt.ion()
+        fig = plt.figure(constrained_layout=True)
+        fig.suptitle(f"{figure_title}\nChassis {chassis}, Port {port_str}, L={lanes}, D={density}")
 
-            # grid spec
-            if serdes_cnt_to_show == 1:
-                gs = fig.add_gridspec(nrows=1, ncols=1)
-            if serdes_cnt_to_show > 1:
-                gs = fig.add_gridspec(nrows=math.ceil(serdes_cnt_to_show / 2), ncols=2)
+        # grid spec
+        if serdes_cnt_to_show == 1:
+            gs = fig.add_gridspec(nrows=1, ncols=1)
+        if serdes_cnt_to_show > 1:
+            gs = fig.add_gridspec(nrows=math.ceil(serdes_cnt_to_show / 2), ncols=2)
 
-            # add subplots
-            siv_subplots = []
-            for i in range(serdes_cnt_to_show):
-                siv_subplots.append(fig.add_subplot(gs[i % gs.nrows, int(i / gs.nrows)]))  # type: ignore
+        # add subplots
+        siv_subplots = []
+        for i in range(serdes_cnt_to_show):
+            siv_subplots.append(fig.add_subplot(gs[i % gs.nrows, int(i / gs.nrows)]))  # type: ignore
 
-            # data dequeue for each serdes lane. queue depth = density*2000
-            INT_CNT_PER_DATA = 2000
-            data_queue = []
-            for _ in range(serdes_cnt_to_show):
-                data_queue.append(deque((), maxlen=density * INT_CNT_PER_DATA))
+        # data dequeue for each serdes lane. queue depth = density*2000
+        INT_CNT_PER_DATA = 2000
+        data_queue = []
+        for _ in range(serdes_cnt_to_show):
+            data_queue.append(deque((), maxlen=density * INT_CNT_PER_DATA))
 
-            # set x and y label for each subplot
-            for i in range(serdes_cnt_to_show):
-                siv_subplots[i].set(xlabel="Value", ylabel=f"Lane {lanes[i]}")
+        # set x and y label for each subplot
+        for i in range(serdes_cnt_to_show):
+            siv_subplots[i].set(xlabel="Value", ylabel=f"Lane {lanes[i]}")
 
-            # group control commands for each serdes lane together to later send it as a command group.
-            control_cmd_group = []
-            for i in range(serdes_cnt_to_show):
-                control_cmd_group.append(
-                    port_obj.layer1.serdes[lanes[i]].siv.control.set(opcode=enums.Layer1Opcode.START_SCAN)
-                )
+        # group control commands for each serdes lane together to later send it as a command group.
+        control_cmd_group = []
+        for i in range(serdes_cnt_to_show):
+            control_cmd_group.append(
+                port_obj.layer1.serdes[lanes[i]].siv.control.set(opcode=enums.Layer1Opcode.START_SCAN)
+            )
 
-            # get commands for each serdes lane together to later send it as a command group.
-            get_cmd_group = []
-            for i in range(serdes_cnt_to_show):
-                get_cmd_group.append(port_obj.layer1.serdes[lanes[i]].siv.data.get())
+        # get commands for each serdes lane together to later send it as a command group.
+        get_cmd_group = []
+        for i in range(serdes_cnt_to_show):
+            get_cmd_group.append(port_obj.layer1.serdes[lanes[i]].siv.data.get())
 
-            resp_group = ()
-            plot_count = math.ceil(plotting_duration / plotting_interval)
-            for _ in range(plot_count):
-                await utils.apply(*control_cmd_group)
-                while True:
-                    # get responses from all lanes
-                    resp_group = await utils.apply(*get_cmd_group)
-                    result_flags = [x.result for x in resp_group]
-                    if 0 in result_flags:
-                        # if not all lanes are ready in data, query again.
-                        continue
-                    else:
-                        for i in range(serdes_cnt_to_show):
-                            siv_raw_levels = resp_group[i].value[0:12]
-                            siv_raw_values = resp_group[i].value[12:]
+        resp_group = ()
+        plot_count = math.ceil(plotting_duration / plotting_interval)
+        for _ in range(plot_count):
+            await utils.apply(*control_cmd_group)
+            while True:
+                # get responses from all lanes
+                resp_group = await utils.apply(*get_cmd_group)
+                result_flags = [x.result for x in resp_group]
+                if 0 in result_flags:
+                    # if not all lanes are ready in data, query again.
+                    continue
+                else:
+                    for i in range(serdes_cnt_to_show):
+                        siv_raw_levels = resp_group[i].value[0:12]
+                        siv_raw_values = resp_group[i].value[12:]
 
-                            # convert from 12 raw bytes into 6 signed int
-                            siv_int_levels = []
-                            for x in zip(siv_raw_levels[0::2], siv_raw_levels[1::2]):
-                                siv_int_levels.append(int.from_bytes(bytes(x), byteorder="big", signed=True))
-                            # Please note: only the first slicer data is used here.
+                        # convert from 12 raw bytes into 6 signed int
+                        siv_int_levels = []
+                        for x in zip(siv_raw_levels[0::2], siv_raw_levels[1::2]):
+                            siv_int_levels.append(int.from_bytes(bytes(x), byteorder="big", signed=True))
+                        # Please note: only the first slicer data is used here.
 
-                            # convert from 4000 bytes into 2000 signed int
-                            siv_int_values = []
-                            for x in zip(siv_raw_values[0::2], siv_raw_values[1::2]):
-                                siv_int_values.append(int.from_bytes(bytes(x), byteorder="big", signed=True))
-                            # put value data in queue
-                            data_queue[i].extend(tuple(siv_int_values))
+                        # convert from 4000 bytes into 2000 signed int
+                        siv_int_values = []
+                        for x in zip(siv_raw_values[0::2], siv_raw_values[1::2]):
+                            siv_int_values.append(int.from_bytes(bytes(x), byteorder="big", signed=True))
+                        # put value data in queue
+                        data_queue[i].extend(tuple(siv_int_values))
 
-                            # siv data ranges from -64 to 63, thus 128 bins in total.
-                            siv_subplots[i].cla()
-                            siv_subplots[i].relim()
-                            siv_subplots[i].autoscale_view()
-                            siv_subplots[i].set(xlabel="Value", ylabel=f"Lane {lanes[i]}")
-                            siv_subplots[i].plot([*data_queue[i]], "bs")
+                        # siv data ranges from -64 to 63, thus 128 bins in total.
+                        siv_subplots[i].cla()
+                        siv_subplots[i].relim()
+                        siv_subplots[i].autoscale_view()
+                        siv_subplots[i].set(xlabel="Value", ylabel=f"Lane {lanes[i]}")
+                        siv_subplots[i].plot([*data_queue[i]], "bs")
 
-                            # levels contains 6 values, 4 average pam4 levels and 2 slicers, (<p1> <p2> <p3> <m1> <m2> <m3>)
-                            # add base slicer (this is always at 0)
-                            y = 0
-                            siv_subplots[i].axhline(y, color="black", linestyle="-", linewidth=0.5)
-                            siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"base={y}", fontsize="small")
-                            # add upper slicer <p2>
-                            y = siv_int_levels[1]
-                            siv_subplots[i].axhline(y, color="green", linestyle="dashed", linewidth=0.5)
-                            siv_subplots[i].text(
-                                siv_subplots[i].get_xlim()[1] + 0.1, y, f"slicer={y}", fontsize="small"
-                            )
-                            # add lower slicer <m2>
-                            y = siv_int_levels[4]
-                            siv_subplots[i].axhline(y, color="green", linestyle="dashed", linewidth=0.5)
-                            siv_subplots[i].text(
-                                siv_subplots[i].get_xlim()[1] + 0.1, y, f"slicer={y}", fontsize="small"
-                            )
-                            # add average level 3 <p3>
-                            y = siv_int_levels[2]
-                            siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
-                            siv_subplots[i].text(
-                                siv_subplots[i].get_xlim()[1] + 0.1, y, f"level3={y}", fontsize="small"
-                            )
-                            # add average level 2 <p1>
-                            y = siv_int_levels[0]
-                            siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
-                            siv_subplots[i].text(
-                                siv_subplots[i].get_xlim()[1] + 0.1, y, f"level2={y}", fontsize="small"
-                            )
-                            # add average level 1 <m3>
-                            y = siv_int_levels[5]
-                            siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
-                            siv_subplots[i].text(
-                                siv_subplots[i].get_xlim()[1] + 0.1, y, f"levelayer1={y}", fontsize="small"
-                            )
-                            # add average level 0 <m1>
-                            y = siv_int_levels[3]
-                            siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
-                            siv_subplots[i].text(
-                                siv_subplots[i].get_xlim()[1] + 0.1, y, f"level0={y}", fontsize="small"
-                            )
+                        # levels contains 6 values, 4 average pam4 levels and 2 slicers, (<p1> <p2> <p3> <m1> <m2> <m3>)
+                        # add base slicer (this is always at 0)
+                        y = 0
+                        siv_subplots[i].axhline(y, color="black", linestyle="-", linewidth=0.5)
+                        siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"base={y}", fontsize="small")
+                        # add upper slicer <p2>
+                        y = siv_int_levels[1]
+                        siv_subplots[i].axhline(y, color="green", linestyle="dashed", linewidth=0.5)
+                        siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"slicer={y}", fontsize="small")
+                        # add lower slicer <m2>
+                        y = siv_int_levels[4]
+                        siv_subplots[i].axhline(y, color="green", linestyle="dashed", linewidth=0.5)
+                        siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"slicer={y}", fontsize="small")
+                        # add average level 3 <p3>
+                        y = siv_int_levels[2]
+                        siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
+                        siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"level3={y}", fontsize="small")
+                        # add average level 2 <p1>
+                        y = siv_int_levels[0]
+                        siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
+                        siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"level2={y}", fontsize="small")
+                        # add average level 1 <m3>
+                        y = siv_int_levels[5]
+                        siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
+                        siv_subplots[i].text(
+                            siv_subplots[i].get_xlim()[1] + 0.1, y, f"levelayer1={y}", fontsize="small"
+                        )
+                        # add average level 0 <m1>
+                        y = siv_int_levels[3]
+                        siv_subplots[i].axhline(y, color="black", linestyle="dashed", linewidth=0.1)
+                        siv_subplots[i].text(siv_subplots[i].get_xlim()[1] + 0.1, y, f"level0={y}", fontsize="small")
 
-                        plt.show()
-                        plt.pause(plotting_interval)
-                        break
+                    plt.show()
+                    plt.pause(plotting_interval)
+                    break
+
+        # Release the port.
+        await mgmt.release_ports(ports=[port_obj])
 
         logging.info("Bye!")
 
