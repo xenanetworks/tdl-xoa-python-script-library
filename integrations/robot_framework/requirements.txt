@@ -1,2 +1,2 @@
 robotframework
-tdl-xoa-driver>=1.7.6
+tdl-xoa-driver>=1.13.0

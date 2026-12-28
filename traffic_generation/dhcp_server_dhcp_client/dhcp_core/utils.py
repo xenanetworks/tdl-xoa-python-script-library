@@ -1,4 +1,4 @@
-from socket import inet_aton, inet_ntoa
+from socket import inet_aton
 import base64
 import struct
 

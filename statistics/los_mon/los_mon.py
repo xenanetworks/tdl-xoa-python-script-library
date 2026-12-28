@@ -3,50 +3,42 @@
 #                   LOS Monitor
 #
 # What this script example does:
-# Read the Latched RX LOS from CMIS transceiver
-# 
+# 1. Connect to a tester
+# 2. Read which CMIS banks the transceiver supports
+# 3. Continuously read the Latched RX LOS flags of all media lanes from the CMIS transceiver
 #
 ################################################################
 
 import asyncio
+import sys
+from pathlib import Path
 
-from xoa_driver import testers
 from xoa_driver import modules
-from xoa_driver import ports
-from xoa_driver import enums
-from xoa_driver import utils
-from xoa_driver.hlfuncs import mgmt, headers
-from xoa_driver.misc import Hex
-import ipaddress
-import logging
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.165.136.60"
 USERNAME = "los_mon"
 PORT = "3/0"
+POLL_INTERVAL = 0.05  # seconds between each LOS flag poll
+
+# CMIS Lane-Specific Output Status (Page 11h) registers
+PAGE_LANE_SPECIFIC_OUTPUT_STATUS = 17
+BYTE_LOS_FLAG_TX = 136  # Latched Tx LOS flags (not used by this example)
+BYTE_LOS_FLAG_RX = 147  # Latched Rx LOS flags
 
 
 #---------------------------
-# los_mon_gui
+# rx_los_mon
 #---------------------------
-async def rx_los_mon(chassis: str, username: str, port_str: str):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="test.log", mode="a"),
-            logging.StreamHandler()]
-        )
-
+async def rx_los_mon(chassis: str, username: str, port_str: str, poll_interval: float) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as tester:
-        logging.info(f"===================================")
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
+    async with connect(chassis, username) as tester:
 
         # Access module index 0 on the tester
         _mid = int(port_str.split("/")[0])
@@ -59,7 +51,7 @@ async def rx_los_mon(chassis: str, username: str, port_str: str):
         # Get the port on module as TX port
         port_obj = module_obj.ports.obtain(_pid)
 
-        # Forcibly reserve the TX port
+        # Reading transceiver registers does not require the port to be reserved.
         # await mgmt.reserve_port(port_obj, reset=True)
         # await asyncio.sleep(1)
 
@@ -80,9 +72,6 @@ async def rx_los_mon(chassis: str, username: str, port_str: str):
 
         # Lane-Specific Output Status (Page 11h)
         # Latched Rx LOS Flag, media lane <i>
-        PAGE_LANE_SPECIFIC_OUTPUT_STATUS = 17
-        BYTE_LOS_FLAG_TX = 136
-        BYTE_LOS_FLAG_RX = 147
         i = 0
         while True:
             for _bank in range(banks_supported):
@@ -94,24 +83,12 @@ async def rx_los_mon(chassis: str, username: str, port_str: str):
                 out = [1 if int(resp.value, 16) & (1 << (8-1-n)) else 0 for n in range(8)]
                 print(f"{i} {resp.value} - {out}")
                 i += 1
-            await asyncio.sleep(0.05)
-
-        
-
-        # while True:
-        #     resp = await port_obj.transceiver.access_rw_seq()
+            await asyncio.sleep(poll_interval)
 
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await rx_los_mon(
-            chassis=CHASSIS_IP,
-            username=USERNAME,
-            port_str=PORT
-        )
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging()
+    await rx_los_mon(chassis=CHASSIS_IP, username=USERNAME, port_str=PORT, poll_interval=POLL_INTERVAL)
 
 
 if __name__ == "__main__":

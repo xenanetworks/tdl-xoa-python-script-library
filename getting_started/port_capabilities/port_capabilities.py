@@ -9,32 +9,25 @@
 ################################################################
 
 import asyncio
-from xoa_driver import testers
 import json
 import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
-CHASSIS = "10.165.136.60"
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
+CHASSIS_IP = "10.165.136.60"
 USERNAME = "XOA"
 PORT = "3/0"
+LOG_FILE = "check_port_capabilities.log"
 
-#---------------------------
-# check_port_capabilities
-#---------------------------
-async def check_port_capabilities(chassis: str, username: str, port_str: str):
 
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="check_port_capabilities.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
-    async with testers.L23Tester(chassis, username, enable_logging=False) as tester:
+async def check_port_capabilities(chassis: str, username: str, port_str: str) -> None:
+    async with connect(chassis, username) as tester:
 
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
@@ -51,12 +44,11 @@ async def check_port_capabilities(chassis: str, username: str, port_str: str):
         logging.info(f"Max streams: {resp.max_streams_per_port}")
         logging.info(f"Max fps: {resp.max_pps}")
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await check_port_capabilities(CHASSIS, USERNAME, PORT)
-    except KeyboardInterrupt:
-        stop_event.set()
+
+async def main() -> None:
+    setup_logging(log_file=LOG_FILE)
+    await check_port_capabilities(chassis=CHASSIS_IP, username=USERNAME, port_str=PORT)
+
 
 if __name__ == "__main__":
     asyncio.run(main())

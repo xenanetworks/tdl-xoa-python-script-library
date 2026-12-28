@@ -11,21 +11,20 @@
 ################################################################
 
 import asyncio
-from xoa_driver import (
-    testers,
-    modules,
-    ports,
-    utils,
-    enums,
-    exceptions
-)
+import logging
+import sys
+from pathlib import Path
+
+from xoa_driver import modules
 from xoa_driver.hlfuncs import mgmt
 from xoa_driver.misc import Hex
-import logging
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.20.1.166"
 USERNAME = "XOA"
 PORT = "0/0"
@@ -34,23 +33,13 @@ PAGE_ADDRESS = 1
 REGISTER_ADDRESS = 2
 DATA_HEX = "ffff"
 
+
 #---------------------------
 # thor_seq_access
 #---------------------------
-async def thor_seq_access(chassis: str, username: str, port_str: str, page: int, addr: int, data: str):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="test.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
+async def thor_seq_access(chassis: str, username: str, port_str: str, page: int, addr: int, data: str) -> None:
     # create tester instance and establish connection
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as tester:
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
+    async with connect(chassis, username) as tester:
 
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
@@ -60,12 +49,14 @@ async def thor_seq_access(chassis: str, username: str, port_str: str, page: int,
 
         port = module.ports.obtain(_pid)
 
+        # The module is released before the port is reserved (without reset),
+        # and the port is not released at the end.
         logging.info(f"Reserve Port {_mid}/{_pid}")
         await mgmt.release_modules(modules=[module])
         await mgmt.reserve_ports(ports=[port])
 
         if len(data)%2 != 0:
-            logging.info(f"Data length not valid")
+            logging.info("Data length not valid")
             return None
         else:
             await port.transceiver.access_rw_seq(
@@ -81,19 +72,16 @@ async def thor_seq_access(chassis: str, username: str, port_str: str, page: int,
             logging.info(f"Read from Page {page}, Reg {addr}: {resp.value}")
 
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await thor_seq_access(
-            chassis=CHASSIS_IP,
-            username=USERNAME,
-            port_str=PORT,
-            page=PAGE_ADDRESS,
-            addr=REGISTER_ADDRESS,
-            data=DATA_HEX
-        )
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging()
+    await thor_seq_access(
+        chassis=CHASSIS_IP,
+        username=USERNAME,
+        port_str=PORT,
+        page=PAGE_ADDRESS,
+        addr=REGISTER_ADDRESS,
+        data=DATA_HEX,
+    )
 
 
 if __name__ == "__main__":

@@ -1,60 +1,82 @@
 #!/usr/bin/env python3
+################################################################
+#
+#                   DHCP CLIENT
+#
+# What this script example does:
+# 1. Connect to a tester
+# 2. Reserve and reset a port
+# 3. Run DHCPv4 client sessions on the port (dhcp_core.client) to
+#    acquire IP addresses from a DHCP server
+# 4. Print the result and the offered IP address per MAC address
+# 5. Release the port
+#
+################################################################
 
 import asyncio
-from xoa_driver import testers, ports
-from xoa_driver.hlfuncs import mgmt
-from dhcp_core.client import DhcpClient
+import sys
+from pathlib import Path
 
-global_chassis_addr = "10.165.136.70"
-global_chassis_pass = "xena"
-global_username     = "xena-dhcp-client"
-global_module_id = 1
-global_port_id = 2
+from xoa_driver import modules
 
-        
-async def run_dhcp_client_sample():
-    global global_chassis_addr
-    global global_username
-    global global_chassis_pass
-    global global_module_id
-    global global_port_id
-    
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+
+# dhcp_core package next to this script
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dhcp_core.client import DhcpClient  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
+CHASSIS_IP = "10.165.136.70"
+USERNAME = "xena-dhcp-client"
+PASSWORD = "xena"
+PORT = "1/2"
+
+BASE_MAC = "04:F4:BF:00:00:00"  # first 3 bytes are fixed, last 3 bytes are random per request
+NUM_REQUESTS = 100              # number of DHCP requests to send
+NUM_RETRIES = 3                 # retransmissions per request before giving up
+TIMEOUT_MSEC = 3000             # response timeout per request in milliseconds
+
+
+async def run_dhcp_client_sample(chassis: str, username: str, password: str, port_str: str, base_mac: str, num_requests: int, num_retries: int, timeout_msec: int) -> None:
     # connecting to chassis
-    async with testers.L23Tester(host=global_chassis_addr, username=global_username, password=global_chassis_pass) as tester:
-    
-        module_obj = tester.modules.obtain(global_module_id)
-        port_obj = module_obj.ports.obtain(global_port_id)
+    async with connect(chassis, username, password=password) as tester:
 
-        if isinstance(port_obj, ports.E100ChimeraPort):
-            raise TypeError(f"Expected a GenericL23Port, got {type(port_obj)}")
+        module_obj = tester.modules.obtain(int(port_str.split("/")[0]))
+        if isinstance(module_obj, modules.E100ChimeraModule):
+            raise TypeError(f"Expected a GenericL23Port, got a port on {type(module_obj)}")
 
-        # reserve the port
-        await mgmt.reserve_ports(ports=[port_obj], reset=True)
-    
-        dhcp_handler = DhcpClient(port_obj)
-        ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses("04:F4:BF:00:00:00", 100, 3, 3000)
+        # reserve the port. It is released when the block exits.
+        async with reserved_ports(tester, [port_str]) as (port_obj,):
 
-        if ret_error == DhcpClient.Error.Success:
-            print("The DHCP process ran Successfully")
-            print(f"Number of Success: {num_success}, Number of Failure: {num_faliure}")
-        else:
-            print("Failed to run the DHCP process")
-        
-        for src_mac, dhcp_session in address_dict.items():
-            print(f"{src_mac} -> {dhcp_session.offered_ip_addr}")
-        
-        # release the port
-        await mgmt.release_ports(ports=[port_obj])
-    
-async def main():
-    task = asyncio.create_task(run_dhcp_client_sample())
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass  # Handle task cancellation if necessary
-    finally:
-        loop.stop()
+            dhcp_handler = DhcpClient(port_obj)
+            ret_error, address_dict, num_success, num_faliure = await dhcp_handler.get_dhcp_addresses(base_mac, num_requests, num_retries, timeout_msec)
 
-if __name__ == '__main__':
-    loop = asyncio.get_event_loop()
-    loop.run_until_complete(main())
+            if ret_error == DhcpClient.Error.Success:
+                print("The DHCP process ran Successfully")
+                print(f"Number of Success: {num_success}, Number of Failure: {num_faliure}")
+            else:
+                print("Failed to run the DHCP process")
+
+            for src_mac, dhcp_session in address_dict.items():
+                print(f"{src_mac} -> {dhcp_session.offered_ip_addr}")
+
+
+async def main() -> None:
+    setup_logging(log_file=None)
+    await run_dhcp_client_sample(
+        chassis=CHASSIS_IP,
+        username=USERNAME,
+        password=PASSWORD,
+        port_str=PORT,
+        base_mac=BASE_MAC,
+        num_requests=NUM_REQUESTS,
+        num_retries=NUM_RETRIES,
+        timeout_msec=TIMEOUT_MSEC,
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

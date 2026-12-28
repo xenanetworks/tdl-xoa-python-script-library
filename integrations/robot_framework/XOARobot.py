@@ -1,5 +1,5 @@
 import time
-from xoa_driver.hlfuncs import mgmt, async_wrapper
+from xoa_driver.hlfuncs import async_to_sync, mgmt
 from xoa_driver.misc import Hex
 from xoa_driver import utils
 from xoa_driver import enums
@@ -17,7 +17,7 @@ class XOARobot:
 
     @keyword("Connect Chassis")
     def connect_chassis(self, host: str, username: str = "xoa-robot", password: str = "xena", port: int = 22606, enable_logging: bool = False) -> None:
-        self.xaw = async_wrapper.XenaAsyncWrapper()
+        self.xaw = async_to_sync.XenaAsyncToSyncBridge()
         # check if it starts to work
         while not self.xaw.is_thread_started():
             time.sleep(0.01)

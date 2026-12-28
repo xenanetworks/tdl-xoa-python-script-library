@@ -10,24 +10,26 @@
 ################################################################
 
 import asyncio
-
-from xoa_driver import testers
-from xoa_driver import modules
-from xoa_driver import ports
-from xoa_driver import enums
-from xoa_driver import utils
-from xoa_driver.hlfuncs import mgmt, headers
-from xoa_driver.misc import Hex
-import logging
 import datetime
+import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import enums, modules
+from xoa_driver.hlfuncs import mgmt
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.165.136.70"
 USERNAME = "gps_tod"
 PORT_LIST = ["3/2", "3/3"]
 TOD_GMT = "2025-02-17 15:18:00"
+LOG_FILE = "gps_tod.log"
+
 
 # Function to convert string to datetime
 def convert(datetime_str):
@@ -35,26 +37,10 @@ def convert(datetime_str):
     datetime_result = datetime.datetime.strptime(datetime_str, format)
     return datetime_result
 
-#---------------------------
-# gps_tod
-#---------------------------
-async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_gmt: str):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="gps_tod.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
-    # Establish connection to a Xena tester using Python context manager
-    # The connection will be automatically terminated when it is out of the block
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as tester_obj:
-        logging.info(f"===================================")
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
-        
+
+async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_gmt: str) -> None:
+    # Connect to the tester. The connection is terminated when the block exits.
+    async with connect(chassis, username) as tester_obj:
         module_port_list = []
         for port_str in port_list_str:
 
@@ -99,18 +85,14 @@ async def gps_tod(chassis: str, username: str, port_list_str: list, tod_chassis_
         await tester_obj.traffic_sync.set(on_off=enums.OnOff.ON, timestamp=c_trafficsync_time, module_ports=module_port_list)
 
 
-
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await gps_tod(
-            chassis=CHASSIS_IP,
-            username=USERNAME,
-            port_list_str=PORT_LIST,
-            tod_chassis_gmt=TOD_GMT
-        )
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging(log_file=LOG_FILE)
+    await gps_tod(
+        chassis=CHASSIS_IP,
+        username=USERNAME,
+        port_list_str=PORT_LIST,
+        tod_chassis_gmt=TOD_GMT
+    )
 
 
 if __name__ == "__main__":

@@ -16,23 +16,20 @@
 ################################################################
 
 import asyncio
-from xoa_driver import (
-    testers,
-    modules,
-    ports,
-    utils,
-    enums,
-    exceptions
-)
-from xoa_driver.hlfuncs import mgmt, headers
-from xoa_driver.misc import Hex
-from binascii import hexlify
-import ipaddress
 import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import enums, modules, utils
+from xoa_driver.hlfuncs import headers, mgmt
+from xoa_driver.misc import Hex
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.20.1.166"
 USERNAME = "XOA"
 
@@ -241,27 +238,16 @@ CONFIG_DATA = [
 #---------------------------
 # thor_ppm_anlt_stream
 #---------------------------
-async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_down: int):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="test.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
-    logging.info(f"==================================")
+async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_down: int) -> None:
+    logging.info("==================================")
     logging.info(f"{'START'}")
-    logging.info(f"==================================")
+    logging.info("==================================")
     # create tester instance and establish connection
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as tester:
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
+    async with connect(chassis, username) as tester:
 
-        logging.info(f"==================================")
+        logging.info("==================================")
         logging.info(f"{'MODULE MEDIA CONFIG'}")
-        logging.info(f"==================================")
+        logging.info("==================================")
 
         for m_item in CONFIG_DATA:
             # access module on the tester
@@ -284,9 +270,9 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
             
             await mgmt.set_module_config(module=module, media=module_config, port_count=port_count, port_speed=port_speed)
 
-            logging.info(f"==================================")
+            logging.info("==================================")
             logging.info(f"{'MODULE CLOCK CONFIG'}")
-            logging.info(f"==================================")
+            logging.info("==================================")
             # timing configuration
             timing_source = m_item["timing source"]
             local_clock_adjustment_ppm = m_item["local clock adjustment ppm"]
@@ -295,9 +281,9 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
             logging.info(f"Module {mid}'s timing source: {timing_source.name}")
             logging.info(f"Module {mid}'s local clock adjustment: {local_clock_adjustment_ppm} ppm")
         
-        logging.info(f"==================================")
+        logging.info("==================================")
         logging.info(f"{'PORT CONFIG'}")
-        logging.info(f"==================================")
+        logging.info("==================================")
 
         _module_object_list = []
         _port_object_list = []
@@ -334,9 +320,9 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                 await port.loopback.set_none()
 
                 # ANLT configuration
-                logging.info(f"==================================")
+                logging.info("==================================")
                 logging.info(f"{'ANLT CONFIG'}")
-                logging.info(f"==================================")
+                logging.info("==================================")
                 should_an = p_item["autoneg"]
                 should_lt = p_item["link training"]
                 logging.info(f"{mid}/{pid}: Autoneg: {should_an}, Link Training: {should_lt}")
@@ -388,9 +374,9 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                 else:
                     logging.info("Thor doesn't support Autoneg-only mode.")
                 
-                logging.info(f"==================================")
+                logging.info("==================================")
                 logging.info(f"{'STREAM CONFIG'}")
-                logging.info(f"==================================")
+                logging.info("==================================")
                 for s_item in p_item["streams"]:
                     # Create the stream on the port
                     logging.info(f"Create a stream on port {mid}/{pid}")
@@ -433,7 +419,7 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                     await utils.apply(
                         stream.enable.set_on(),
                         stream.packet.limit.set(packet_count=frame_count),
-                        stream.comment.set(f"Test stream"),
+                        stream.comment.set("Test stream"),
                         stream.rate.fraction.set(stream_rate_ppm=int(1000000*(stream_rate_pct/100))),
                         # stream.rate.pps.set(stream_rate_pps=stream_rate_fps),  
                         stream.packet.header.protocol.set(segments=[
@@ -447,9 +433,9 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                     )
                 
 
-        logging.info(f"==================================")
+        logging.info("==================================")
         logging.info(f"{'TRAFFIC CONTROL'}")
-        logging.info(f"==================================")
+        logging.info("==================================")
         for port in _port_object_list:
             logging.info(f"Clear port {port.kind.module_id}/{port.kind.port_id} RX & TX counters")
             await utils.apply(
@@ -478,9 +464,9 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
                 port.statistics.tx.total.get(),
                 port.statistics.rx.total.get(),
             )
-            logging.info(f"==================================")
+            logging.info("==================================")
             logging.info(f"{'TRAFFIC STATS'}")
-            logging.info(f"==================================")
+            logging.info("==================================")
             logging.info(f"{'TX FRAMES:':<20}{_tx.packet_count_since_cleared}")
             logging.info(f"{'RX FRAMES:':<20}{_rx.packet_count_since_cleared}")
             logging.info(f"{'TX BYTES:':<20}{_tx.byte_count_since_cleared}")
@@ -489,19 +475,14 @@ async def thor_ppm_anlt_stream(chassis: str, username: str, duration: int, cool_
         for module in _module_object_list:
             await mgmt.release_modules(modules=[module], should_release_ports=True)
         
-        logging.info(f"==================================")
+        logging.info("==================================")
         logging.info(f"{'DONE'}")
-        logging.info(f"==================================")
+        logging.info("==================================")
 
 
-
-
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await thor_ppm_anlt_stream(CHASSIS_IP, USERNAME, TRAFFIC_DURATION, COOL_DOWN)
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging()
+    await thor_ppm_anlt_stream(CHASSIS_IP, USERNAME, TRAFFIC_DURATION, COOL_DOWN)
 
 
 if __name__ == "__main__":

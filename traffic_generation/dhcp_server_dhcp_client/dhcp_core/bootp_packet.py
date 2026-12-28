@@ -2,8 +2,10 @@
 from socket import inet_aton, inet_ntoa
 from scapy.layers.l2 import Ether
 from scapy.layers.inet import IP, UDP
-from scapy.packet import Packet, Raw
-from .utils import *
+from scapy.packet import Raw
+import struct
+
+from .utils import inet_atonX, inet_ntoaX, macpack, macunpack, packbool, unpackbool
 
 dhcp_message_types = {
     1 : 'DHCPDISCOVER',

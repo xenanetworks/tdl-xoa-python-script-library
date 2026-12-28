@@ -7,9 +7,6 @@ from low_level_interface import factory_tcp as lli_factory_tcp
 from low_level_interface import factory_udp as lli_factory_udp
 
 
-from high_level_interface.framework import config
-from original.tcptest import tcpCC_1B
-
 @contextmanager
 def check_time():
     start = timeit.default_timer()
@@ -28,11 +25,6 @@ async def main():
     print("Running Low Level Interface")
     with check_time():
         await lli_factory_tcp.tcpCC_1B()
-    
-    config.ConfigurationLoader()
-    print("Running Original CLI script")
-    with check_time():
-        tcpCC_1B()
 
 if __name__ == '__main__':
     asyncio.run(main())

@@ -8,45 +8,31 @@
 ################################################################
 
 import asyncio
-
-from xoa_driver import testers
-from xoa_driver import modules
-from xoa_driver import ports
-from xoa_driver import enums
-from xoa_driver import utils
-from xoa_driver.hlfuncs import mgmt, headers
-from xoa_driver.misc import Hex
-import logging
 import csv
 import datetime
+import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver.hlfuncs import mgmt
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.165.153.122"
 USERNAME = "XOA"
 FILENAME = "sys_uptime.csv"
+LOG_FILE = "chassis_uptime.log"
+POLL_INTERVAL = 1  # seconds between uptime samples
 
-#---------------------------
-# chassis_uptime
-#---------------------------
-async def chassis_uptime(chassis: str, username: str, csv_filename: str):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="chassis_uptime.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
+
+async def chassis_uptime(chassis: str, username: str, csv_filename: str, poll_interval: float) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as tester:
-        logging.info(f"===================================")
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
-
+    async with connect(chassis, username) as tester:
         resp = await tester.version_str.get()
         print(f"Chassis version string: {resp.version_str}")
         resp = await tester.model_name.get()
@@ -64,18 +50,12 @@ async def chassis_uptime(chassis: str, username: str, csv_filename: str):
                 dat.append(resp)
                 writer.writerow(dat)
                 logging.info(f"sys uptime = {resp}")
-                await asyncio.sleep(1)
+                await asyncio.sleep(poll_interval)
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await chassis_uptime(
-            chassis=CHASSIS_IP,
-            username=USERNAME,
-            csv_filename=FILENAME
-        )
-    except KeyboardInterrupt:
-        stop_event.set()
+
+async def main() -> None:
+    setup_logging(log_file=LOG_FILE)
+    await chassis_uptime(chassis=CHASSIS_IP, username=USERNAME, csv_filename=FILENAME, poll_interval=POLL_INTERVAL)
 
 
 if __name__ == "__main__":

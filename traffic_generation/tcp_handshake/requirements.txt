@@ -1,1 +1,2 @@
-tdl-xoa-driver>=1.7.6
+scapy
+tdl-xoa-driver>=1.13.0

@@ -1,5 +1,10 @@
 # XOA RFC 2544 Test Example
 
+> [!WARNING]
+> **Legacy example.** This test suite depends on `tdl-xoa-core` and `tdl-xoa-converter` and is pinned to an older
+> tdl-xoa-driver release (see `requirements.txt`). It is kept as-is, is not covered by the repository lint/CI,
+> and should be installed in its own virtual environment.
+
 This example demonstrates how to run RFC 2544 tests using XOA RFC test framework (tdl-xoa-core), and save the result data in csv files.
 
 > Read more about tdl.xoa-core and the rfc test suite plugins at https://docs.xenanetworks.com/projects/tdl-xoa-core

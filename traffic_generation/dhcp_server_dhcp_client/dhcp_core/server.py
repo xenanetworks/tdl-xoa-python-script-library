@@ -8,9 +8,9 @@ import queue
 import collections
 import traceback
 
-from .utils import *
-from .host import *
-from .bootp_packet import *
+from .utils import CASEINSENSITIVE, GREATER, NETWORK, ip_addresses
+from .host import Host, HostDatabase, sorted_hosts
+from .bootp_packet import ReadBootProtocolPacket, WriteBootProtocolPacket, reversed_dhcp_message_types
 
 
 class DelayWorker(object):
@@ -36,8 +36,8 @@ class DelayWorker(object):
             except queue.Empty: 
                 continue
 
-    def do_after(self, seconds, func, args = (), kw = {}):
-        self.queue.put((time.time() + seconds, func, args, kw))
+    def do_after(self, seconds, func, args = (), kw = None):
+        self.queue.put((time.time() + seconds, func, args, kw or {}))
 
     def close(self):
         self.closed = True
@@ -83,7 +83,7 @@ class Transaction(object):
         offer = WriteBootProtocolPacket(self.configuration)
         offer.parameter_order = discovery.parameter_request_list
         mac = discovery.client_mac_address
-        ip = offer.your_ip_address = self.server.get_ip_address(discovery)
+        offer.your_ip_address = self.server.get_ip_address(discovery)
         # offer.client_ip_address = 
         offer.transaction_id = discovery.transaction_id
         # offer.next_server_ip_address =
@@ -113,7 +113,6 @@ class Transaction(object):
         ack.relay_agent_ip_address = request.relay_agent_ip_address
         mac = request.client_mac_address
         ack.client_mac_address = mac
-        requested_ip_address = request.requested_ip_address
         ack.client_ip_address = request.client_ip_address or '0.0.0.0'
         ack.your_ip_address = self.server.get_ip_address(request)
         ack.message_type = reversed_dhcp_message_types['DHCPACK']

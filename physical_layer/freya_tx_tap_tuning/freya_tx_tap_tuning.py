@@ -16,112 +16,98 @@
 ################################################################
 
 import asyncio
-from xoa_driver import testers, modules, ports, enums
-from typing import Generator, Optional, Union, List, Dict, Any
-from xoa_driver.hlfuncs import mgmt, anlt
-from xoa_driver.lli import commands
 import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import modules
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.20.1.170"
 USERNAME = "XOA"
 PORT = "0/0"
 SERDES = 0
 
+
 async def freya_tx_tune(
         chassis_ip: str, 
         username: str, 
         serdes_id: int, 
-        port_str: str):
+        port_str: str) -> None:
 
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="test.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
-    async with testers.L23Tester(host=chassis_ip, username=username, password="xena", port=22606, enable_logging=False) as tester:
+    async with connect(chassis_ip, username) as tester:
 
         # Access module
         _mid = int(port_str.split("/")[0])
-        _pid = int(port_str.split("/")[1])
         module_obj = tester.modules.obtain(_mid)
         if not isinstance(module_obj, modules.Z800FreyaModule):
-            logging.info(f"The module is not a Freya module")
-            logging.info(f"Abort")
+            logging.info("The module is not a Freya module")
+            logging.info("Abort")
             return None
 
-        # Get the port
-        port_obj = module_obj.ports.obtain(_pid)
+        # Reserve and reset the port. It is released when the block exits.
+        async with reserved_ports(tester, [port_str]) as (port_obj,):
 
-        await mgmt.reserve_ports(ports=[port_obj], reset=True)
-        
+            # Read serdes lane count from port
+            resp = await port_obj.capabilities.get()
+            _serdes_cnt = resp.serdes_count
 
-        # Read serdes lane count from port
-        resp = await port_obj.capabilities.get()
-        _serdes_cnt = resp.serdes_count
+            if serdes_id+1>_serdes_cnt:
+                logging.info(f"Serdes lane {serdes_id} doesn't exit. There are {_serdes_cnt} serdes lanes on this port.")
+                return None
 
-        if serdes_id+1>_serdes_cnt:
-            logging.info(f"Serdes lane {serdes_id} doesn't exit. There are {_serdes_cnt} serdes lanes on this port.")
-            return None
+            # set using NATIVE
+            logging.info("Write (native): pre3=0, pre2=0, pre=3, main=42, post=0")
+            await port_obj.layer1.serdes[serdes_id].medium.tx.native.set(tap_values=[0, 0, 3, 42, 3])
 
-        # set using NATIVE
-        logging.info(f"Write (native): pre3=0, pre2=0, pre=3, main=42, post=0")
-        await port_obj.layer1.serdes[serdes_id].medium.tx.native.set(tap_values=[0, 0, 3, 42, 3])
+            # get using NATIVE, LEVEL, and IEEE
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.native.get()
+            logging.info(f"Read (native):  {resp.tap_values}")
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.level.get()
+            logging.info(f"Read (level):  {resp.tap_values}")
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.get()
+            logging.info(f"Read (IEEE):  {resp.tap_values}")
 
-        # get using NATIVE, LEVEL, and IEEE
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.native.get()
-        logging.info(f"Read (native):  {resp.tap_values}")
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.level.get()
-        logging.info(f"Read (level):  {resp.tap_values}")
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.get()
-        logging.info(f"Read (IEEE):  {resp.tap_values}")
+            # set using LEVEL
+            logging.info("Write (level): pre3=0.0 dB, pre2=0.0 dB, pre=1.2 dB, main=483 mV, post=0.0 dB")
+            await port_obj.layer1.serdes[serdes_id].medium.tx.level.set(tap_values=[0, 0, 12, 483, 0])
 
-        # set using LEVEL
-        logging.info(f"Write (level): pre3=0.0 dB, pre2=0.0 dB, pre=1.2 dB, main=483 mV, post=0.0 dB")
-        await port_obj.layer1.serdes[serdes_id].medium.tx.level.set(tap_values=[0, 0, 12, 483, 0])
+            # get using NATIVE, LEVEL, and IEEE
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.native.get()
+            logging.info(f"Read (native):  {resp.tap_values}")
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.level.get()
+            logging.info(f"Read (level):  {resp.tap_values}")
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.get()
+            logging.info(f"Read (IEEE):  {resp.tap_values}")
 
-        # get using NATIVE, LEVEL, and IEEE
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.native.get()
-        logging.info(f"Read (native):  {resp.tap_values}")
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.level.get()
-        logging.info(f"Read (level):  {resp.tap_values}")
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.get()
-        logging.info(f"Read (IEEE):  {resp.tap_values}")
+            # set using IEEE
+            logging.info("Write (level): pre3=0.0, pre2=0.0, pre=-0.034, main=0.483, post=0")
+            await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.set(tap_values=[0, 0, -34, 483, 0])
 
-        # set using IEEE
-        logging.info(f"Write (level): pre3=0.0, pre2=0.0, pre=-0.034, main=0.483, post=0")
-        await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.set(tap_values=[0, 0, -34, 483, 0])
-
-        # get using NATIVE, LEVEL, and IEEE
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.native.get()
-        logging.info(f"Read (native):  {resp.tap_values}")
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.level.get()
-        logging.info(f"Read (level):  {resp.tap_values}")
-        resp = await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.get()
-        logging.info(f"Read (IEEE):  {resp.tap_values}")
-        # release the port
-        await mgmt.release_ports(ports=[port_obj])
+            # get using NATIVE, LEVEL, and IEEE
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.native.get()
+            logging.info(f"Read (native):  {resp.tap_values}")
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.level.get()
+            logging.info(f"Read (level):  {resp.tap_values}")
+            resp = await port_obj.layer1.serdes[serdes_id].medium.tx.ieee.get()
+            logging.info(f"Read (IEEE):  {resp.tap_values}")
 
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await freya_tx_tune(
-            chassis_ip=CHASSIS_IP,
-            username=USERNAME,
-            serdes_id = SERDES,
-            port_str=PORT
-            )
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging()
+    await freya_tx_tune(
+        chassis_ip=CHASSIS_IP,
+        username=USERNAME,
+        serdes_id=SERDES,
+        port_str=PORT,
+    )
 
 
 if __name__ == "__main__":

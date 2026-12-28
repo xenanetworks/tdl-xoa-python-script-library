@@ -1,4 +1,6 @@
-# Description
+# L47 Vulcan TCP/UDP
+
+## Description
 Usage of xoa_driver can be processed in 2 ways, via `High-Level interface` where we have wrapping of identifiers management and commands alignment, auto session handling, etc. `Low-Level interface` where users can have access to raw commands but at the same time need to take care of mapping and validation of possibility of usage of those commands under different equipment type, as well as periodically sending the keep-alive message.
 
 Examples are placed in:
@@ -35,9 +37,14 @@ example_module-->factory_udp.py;
 > Based on this example can be the extended implementation of TestCase by using a `builder` which will allow composing multiple test scenarios as one big TestCase.
 
 
+# Configuration
+Settings are read from environment variables or from a `.env` file in the current directory.
+Copy [.env.example](.env.example) to `.env` and adjust the chassis address, ports and traffic parameters.
+
 # Running
-To run script please install xoa_driver first: 
-```shell 
-> pip install tdl-xoa-driver
+```shell
+pip install -r requirements.txt
+cp .env.example .env
+python main.py
 ```
-If you already have environment variables defined please remove `.env` file, or modify it for your needs.
+Requirements: Python >= 3.11 and tdl-xoa-driver >= 1.13.0. `main.py` runs the TCP scenario through both the high-level and the low-level interface and prints the elapsed time of each.

@@ -15,78 +15,51 @@
 ################################################################
 
 import asyncio
-from xoa_driver import (
-    testers,
-    modules,
-    ports,
-    utils,
-    enums,
-    exceptions
-)
-from xoa_driver.hlfuncs import mgmt
-from xoa_driver.misc import Hex
 import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import modules
+from xoa_driver.hlfuncs import mgmt
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.20.1.170"
 USERNAME = "XOA"
 PORT = "0/0"
 
-#---------------------------
-# stream_sync
-#---------------------------
-async def stream_sync(chassis: str, username: str, port_str: str):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="test.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
+
+async def stream_sync(chassis: str, username: str, port_str: str) -> None:
     # create tester instance and establish connection
-    async with testers.L23Tester(host=CHASSIS_IP, username=USERNAME, password="xena", port=22606, enable_logging=False) as tester:
-        logging.info(f"===================================")
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
-
-        # access the port object
-        _mid = int(port_str.split("/")[0])
-        _pid = int(port_str.split("/")[1])
-        module_obj = tester.modules.obtain(_mid)
-        if isinstance(module_obj, modules.ModuleChimera):
+    async with connect(chassis, username) as tester:
+        module_obj = tester.modules.obtain(int(port_str.split("/")[0]))
+        if isinstance(module_obj, modules.E100ChimeraModule):
             return None
-        port_obj = module_obj.ports.obtain(_pid)
 
-        # reserve the port by force
+        # release the module so its ports can be reserved
         await mgmt.release_modules(modules=[module_obj], should_release_ports=False)
-        await mgmt.reserve_ports(ports=[port_obj], force=True)
 
-        # synchronize the streams on the physical port and the stream indices on the port object
-        await port_obj.streams.server_sync()
+        # reserve the port by force without resetting it (a reset would remove the streams).
+        # The port is released when the block exits.
+        async with reserved_ports(tester, [port_str], reset=False) as (port_obj,):
+            # synchronize the streams on the physical port and the stream indices on the port object
+            await port_obj.streams.server_sync()
 
-        logging.info(f"Number of streams on the port: {len(port_obj.streams)}")
-        for i in range(len(port_obj.streams)):
-            stream = port_obj.streams.obtain(i)
-            resp = await stream.comment.get()
-            logging.info(f"Stream [{i}] : {resp.comment}")
+            logging.info(f"Number of streams on the port: {len(port_obj.streams)}")
+            for i in range(len(port_obj.streams)):
+                stream = port_obj.streams.obtain(i)
+                resp = await stream.comment.get()
+                logging.info(f"Stream [{i}] : {resp.comment}")
 
-        # release the port
-        await mgmt.release_ports(ports=[port_obj])
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await stream_sync(
-            chassis=CHASSIS_IP, 
-            username=USERNAME,
-            port_str=PORT
-        )
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging()
+    await stream_sync(chassis=CHASSIS_IP, username=USERNAME, port_str=PORT)
+
 
 if __name__ == "__main__":
     asyncio.run(main())

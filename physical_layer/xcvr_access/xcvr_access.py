@@ -17,100 +17,86 @@
 ################################################################
 
 import asyncio
-
-from xoa_driver import testers
-from xoa_driver import modules
-from xoa_driver.hlfuncs import mgmt
-from xoa_driver.misc import Hex
 import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import modules
+from xoa_driver.misc import Hex
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, reserved_ports, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "demo.xenanetworks.com"
 USERNAME = "xoa"
 PORT = "4/0"
+RESET_WAIT_SECONDS = 10
+
 
 #---------------------------
 # xcvr_access
 #---------------------------
-async def xcvr_access(chassis: str, username: str, port_str: str):
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="test.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
+async def xcvr_access(chassis: str, username: str, port_str: str, reset_wait: float = RESET_WAIT_SECONDS) -> None:
     # Establish connection to a Valkyrie tester
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as my_tester:
-        logging.info(f"===================================")
-        logging.info(f"{'Connect to chassis:':<20}{chassis}")
-        logging.info(f"{'Username:':<20}{username}")
+    async with connect(chassis, username) as my_tester:
 
         _mid = int(port_str.split("/")[0])
-        _pid = int(port_str.split("/")[1])
         module_obj = my_tester.modules.obtain(_mid)
 
         # commands which used in this example are not supported by Chimera Module
         if isinstance(module_obj, modules.E100ChimeraModule):
             return None 
 
-        # Get the port 2/2 (module 2)
-        port_obj = module_obj.ports.obtain(_pid)
+        # Reserve the port. It is released when the block exits.
+        async with reserved_ports(my_tester, [port_str]) as (port_obj,):
 
-        # use high-level func to reserve the port
-        await mgmt.reserve_ports(ports=[port_obj], reset=True)
+            # Reset the port
+            await port_obj.reset.set()
 
-        # Reset the port
-        await port_obj.reset.set()
+            await asyncio.sleep(reset_wait)
 
-        await asyncio.sleep(10)
+            # Read transceiver's temperature
+            temperature = await port_obj.transceiver.temperature.get()
+            logging.info(f"Transceiver temperature: {temperature.integral_part + temperature.fractional_part/256} degrees Celsius.")
+            
+            # Read transceiver's register value (single read)
+            rx_power_lsb = await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).get()
+            logging.info(rx_power_lsb.value)
 
-        # Read transceiver's temperature
-        temperature = await port_obj.transceiver.temperature.get()
-        logging.info(f"Transceiver temperature: {temperature.integral_part + temperature.fractional_part/256} degrees Celsius.")
-        
-        # Read transceiver's register value (single read)
-        rx_power_lsb = await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).get()
-        logging.info(rx_power_lsb.value)
+            # Write transceiver's register value (single write)
+            await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).set(Hex("FFFF"))
 
-        # Write transceiver's register value (single write)
-        await port_obj.transceiver.access_rw(page_address=0xA2, register_address=0x69).set(Hex("FFFF"))
+            # Read MII transceiver's register value (single operation)
+            rx_power_lsb = await port_obj.transceiver.access_mii(register_address=0x69).get()
+            logging.info(rx_power_lsb.value)
 
-        # Read MII transceiver's register value (single operation)
-        rx_power_lsb = await port_obj.transceiver.access_mii(register_address=0x69).get()
-        logging.info(rx_power_lsb.value)
+            # Write MII transceiver's register value (single operation)
+            await port_obj.transceiver.access_mii(register_address=0x69).set(Hex("FFFF"))
 
-        # Write MII transceiver's register value (single operation)
-        await port_obj.transceiver.access_mii(register_address=0x69).set(Hex("FFFF"))
+            # Read transceiver's register value (sequential read)
+            i2c_read = await port_obj.transceiver.access_rw_seq(page_address=0xA2, register_address=0x69, byte_count=16).get()
+            logging.info(i2c_read.value)
 
-        # Read transceiver's register value (sequential read)
-        i2c_read = await port_obj.transceiver.access_rw_seq(page_address=0xA2, register_address=0x69, byte_count=16).get()
-        logging.info(i2c_read.value)
+            # Write transceiver's register value (sequential write)
+            await port_obj.transceiver.access_rw_seq(page_address=0xA2, register_address=0x69, byte_count=16).set(Hex("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"))
 
-        # Write transceiver's register value (sequential write)
-        await port_obj.transceiver.access_rw_seq(page_address=0xA2, register_address=0x69, byte_count=16).set(Hex("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"))
+            # Read transceiver's register value (sequential read with bank)
+            i2c_read_bank = await port_obj.transceiver.access_rw_seq_bank(bank_address=0x00, page_address=0x20, register_address=0x80, byte_count=1).get()
+            logging.info(i2c_read_bank.value)
 
-        # Read transceiver's register value (sequential read with bank)
-        i2c_read_bank = await port_obj.transceiver.access_rw_seq_bank(bank_address=0x00, page_address=0x20, register_address=0x80, byte_count=1).get()
-        logging.info(i2c_read_bank.value)
 
-        # Release the port
-        await port_obj.reservation.set_release()
+async def main() -> None:
+    setup_logging()
+    await xcvr_access(
+        chassis=CHASSIS_IP,
+        username=USERNAME,
+        port_str=PORT,
+        reset_wait=RESET_WAIT_SECONDS,
+    )
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await xcvr_access(
-            chassis=CHASSIS_IP, 
-            username=USERNAME,
-            port_str=PORT
-        )
-    except KeyboardInterrupt:
-        stop_event.set()
 
 if __name__ == "__main__":
     asyncio.run(main())

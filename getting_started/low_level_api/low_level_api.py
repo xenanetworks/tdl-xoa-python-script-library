@@ -4,28 +4,45 @@
 #
 # This script shows you how to use the low-level API
 #
+# What this script example does:
+# 1. Connect and log on to a chassis with the low-level API
+# 2. Reserve a port and put it in loopback mode
+# 3. Create a stream and run traffic for 5 seconds
+# 4. Collect stream TX and TPLD RX statistics
+# 5. Release the port and log off
+#
 ################################################################
 
 import asyncio
-from xoa_driver import utils
-from xoa_driver.lli import commands as cmd
-from xoa_driver.lli import TransportationHandler
-from xoa_driver.lli import establish_connection
-from xoa_driver import enums
+import sys
+from pathlib import Path
 
-CHASSIS_ADDR = "demo.xenanetworks.com"
+from xoa_driver import enums, utils
+from xoa_driver.lli import TransportationHandler, establish_connection
+from xoa_driver.lli import commands as cmd
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
+CHASSIS_IP = "demo.xenanetworks.com"
 USERNAME = "lli_example"
+PASSWORD = "xena"
 TCP_PORT = 22606
 PORT_ID = "0/0"
 STREAM_ID = 0
 TPLD_ID = 0
+TRAFFIC_DURATION = 5  # seconds
 
-async def main(chassis: str, username: str, tcp_port: int, port_id: str, stream_id: int, tpld_id: int, stop_event: asyncio.Event):
-    # Connect to chassis                            
+
+async def low_level_api(chassis: str, username: str, password: str, tcp_port: int, port_id: str, stream_id: int, tpld_id: int, duration: int) -> None:
+    # Connect to chassis
     handler = TransportationHandler(enable_logging=False)
     await establish_connection(handler, host=chassis, port=tcp_port)
     await utils.apply(
-        cmd.C_LOGON(handler).set("xena"),
+        cmd.C_LOGON(handler).set(password),
         cmd.C_OWNER(handler).set(username),
     )
 
@@ -53,7 +70,7 @@ async def main(chassis: str, username: str, tcp_port: int, port_id: str, stream_
     # Set packet length for the stream to 1000 bytes
     await cmd.PS_PACKETLENGTH(handler,_mid, _pid, stream_id).set(length_type=enums.LengthType.FIXED, min_val=1000, max_val=1000)
     
-    # Set test payload identifier for the stream to 0
+    # Set test payload identifier for the stream
     await cmd.PS_TPLDID(handler, _mid, _pid, stream_id).set(test_payload_identifier=tpld_id)
 
     # Clear stats
@@ -64,7 +81,7 @@ async def main(chassis: str, username: str, tcp_port: int, port_id: str, stream_
     await cmd.P_TRAFFIC(handler, _mid, _pid,).set(on_off=enums.StartOrStop.START)
     
     # Wait for some time to let the traffic flow
-    await asyncio.sleep(5)
+    await asyncio.sleep(duration)
     
     # Stop traffic on port
     await cmd.P_TRAFFIC(handler, _mid, _pid,).set(on_off=enums.StartOrStop.STOP)
@@ -85,17 +102,19 @@ async def main(chassis: str, username: str, tcp_port: int, port_id: str, stream_
     handler.close()
 
 
+async def main() -> None:
+    setup_logging(log_file=None)
+    await low_level_api(
+        chassis=CHASSIS_IP,
+        username=USERNAME,
+        password=PASSWORD,
+        tcp_port=TCP_PORT,
+        port_id=PORT_ID,
+        stream_id=STREAM_ID,
+        tpld_id=TPLD_ID,
+        duration=TRAFFIC_DURATION,
+    )
+
+
 if __name__ == "__main__":
-    stop_event = asyncio.Event()
-    try:
-        asyncio.run(main(
-            chassis=CHASSIS_ADDR,
-            username=USERNAME,
-            tcp_port=TCP_PORT,
-            port_id=PORT_ID,
-            stream_id=STREAM_ID,
-            tpld_id=TPLD_ID,
-            stop_event=stop_event
-        ))
-    except KeyboardInterrupt:
-        stop_event.set()
+    asyncio.run(main())

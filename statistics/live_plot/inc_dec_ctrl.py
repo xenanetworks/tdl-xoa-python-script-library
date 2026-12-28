@@ -1,30 +1,32 @@
 ################################################################
 #
-#                   LIVE PLOTTING
+#                   INCREMENT / DECREMENT STREAM CONTROL
 #
 # What this script example does:
 # 1. Connect to a tester
-# 2. Reserve a port. Must be Freya.
-# 3. Sync the port filter from chassis to script
-# 4. Read the traffic stats of a filter
-# 5. Plot the number of packets from the filter
+# 2. Reserve two TX ports. Must not be Chimera or Odin.
+# 3. Sync the streams from chassis to script
+# 4. Enable the first N streams and suppress the rest on each port
+# 5. Start traffic on both ports
+# 6. Periodically enable and then suppress streams one by one between MIN and MAX
+#    to ramp the traffic up and down (runs until interrupted, e.g. to drive live_plots.py)
 #
 ################################################################
 
 import asyncio
-
-from xoa_driver import testers
-from xoa_driver import modules
-from xoa_driver import ports
-from xoa_driver import enums
-from xoa_driver import utils
-from xoa_driver.hlfuncs import mgmt
-from xoa_driver.misc import Hex
 import logging
+import sys
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import modules, ports
+from xoa_driver.hlfuncs import mgmt
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.165.136.60"
 USERNAME = "xoa"
 TX_PORT_1 = "3/0"
@@ -34,6 +36,7 @@ TX_PORT_2 = "3/1"
 TX_PORT_2_MIN = 50
 TX_PORT_2_MAX = 60
 INTERVAL = 2.0
+LOG_FILE = "inc_dec_ctrl.log"
 
 
 async def inc_dec_background_task(
@@ -41,7 +44,6 @@ async def inc_dec_background_task(
         min: int,
         max: int,
         interval: float,
-        stop_event: asyncio.Event
     ) -> None:
         
         while True:
@@ -64,35 +66,22 @@ async def inc_dec_background_task(
 # inc_dec_ctrl
 #---------------------------
 async def inc_dec_ctrl(
-        chassis: str, 
-        username: str, 
+        chassis: str,
+        username: str,
         tx_port_str_1: str,
         tx_port_1_min: int,
         tx_port_1_max: int,
         tx_port_2_min: int,
         tx_port_2_max: int,
-        tx_port_str_2: str, 
-        interval: float, 
-        stop_event: asyncio.Event):
-    
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="inc_dec_ctrl.log", mode="a"),
-            logging.StreamHandler()]
-        )
-
+        tx_port_str_2: str,
+        interval: float) -> None:
     # Establish connection to a Valkyrie tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
-    async with testers.L23Tester(host=chassis, username=username, password="xena", port=22606, enable_logging=False) as tester:
-        logging.info(f"#####################################################################")
-        logging.info(f"Chassis:                 {chassis}")
-        logging.info(f"Username:                {username}")
+    async with connect(chassis, username) as tester:
+        logging.info("#####################################################################")
         logging.info(f"TX Port 1:               {tx_port_str_1}")
         logging.info(f"TX Port 2:               {tx_port_str_2}")
-        logging.info(f"#####################################################################")
+        logging.info("#####################################################################")
 
         # Access module on the tester
         _mid_tx_1 = int(tx_port_str_1.split("/")[0])
@@ -157,30 +146,27 @@ async def inc_dec_ctrl(
         logging.info(f"Start traffic on Port {tx_port_str_2}")
         await tx_port_obj_2.traffic.state.set_start()
 
-        asyncio.create_task(inc_dec_background_task(tx_port_obj_1, tx_port_1_min, tx_port_1_max, interval, stop_event))
-        asyncio.create_task(inc_dec_background_task(tx_port_obj_2, tx_port_2_min, tx_port_2_max, interval, stop_event))
-        await stop_event.wait()
-        
-        # await tx_port_obj_1.traffic.state.set_stop()
-        # await mgmt.release_port(tx_port_obj_1)
+        # The background tasks run until the script is interrupted.
+        # The ports are intentionally left reserved with traffic running.
+        await asyncio.gather(
+            inc_dec_background_task(tx_port_obj_1, tx_port_1_min, tx_port_1_max, interval),
+            inc_dec_background_task(tx_port_obj_2, tx_port_2_min, tx_port_2_max, interval),
+        )
 
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await inc_dec_ctrl(
-            chassis=CHASSIS_IP,
-            username=USERNAME,
-            tx_port_str_1=TX_PORT_1,
-            tx_port_1_min=TX_PORT_1_MIN,
-            tx_port_1_max=TX_PORT_1_MAX,
-            tx_port_str_2=TX_PORT_2,
-            tx_port_2_min=TX_PORT_2_MIN,
-            tx_port_2_max=TX_PORT_2_MAX,
-            interval=INTERVAL,
-            stop_event = stop_event
-            )
-    except KeyboardInterrupt:
-        stop_event.set()
+
+async def main() -> None:
+    setup_logging(log_file=LOG_FILE)
+    await inc_dec_ctrl(
+        chassis=CHASSIS_IP,
+        username=USERNAME,
+        tx_port_str_1=TX_PORT_1,
+        tx_port_1_min=TX_PORT_1_MIN,
+        tx_port_1_max=TX_PORT_1_MAX,
+        tx_port_str_2=TX_PORT_2,
+        tx_port_2_min=TX_PORT_2_MIN,
+        tx_port_2_max=TX_PORT_2_MAX,
+        interval=INTERVAL,
+        )
 
 
 if __name__ == "__main__":

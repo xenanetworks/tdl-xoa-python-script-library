@@ -1,29 +1,32 @@
-# DHCP IPv4 Script Using XOA Python API
+# DHCP Server and DHCP Client
 
-This project contains two main scripts ``dhcp_client_main.py`` and ``dhcp_server_main.py``. As their name indicates, they leverage ``tdl-xoa-driver`` to run DHCP server and client services over Teledyne Lecroy Xena's products.
+This example contains two scripts, `dhcp_server_main.py` and `dhcp_client_main.py`. As their names indicate, they use `tdl-xoa-driver` to run a DHCPv4 server and DHCPv4 client sessions on Teledyne LeCroy Xena ports. The DHCP logic is in the `dhcp_core` package; packets are sent with the port's single-packet transmit and received through the port capturer.
 
-## Quick Start
+## Requirements
 
-### Installing requirements
-```sh
-pip install -r requirements.txt
-```
+- Python >= 3.11
+- tdl-xoa-driver >= 1.13.0
+- scapy >= 2.6.1, loguru >= 0.7.0
+- Supported hardware: L2-3 ports (Chimera modules are not supported)
 
-### Run DHCP Server
-* First, you need to configure on which chassis, module and port you want to run the DHCP server. To configure that locate the following global variables from the ``dhcp_server_main.py`` file and change them based on your needs.
+## Configuration
 
-```python
-global_chassis_addr = "10.20.1.252"
-global_chassis_pass = "xena"
-global_hostname     = "xena-dhcp-server"
-global_module_id    = 2
-global_port_id      = 4
-```
-* Then you need to configure the DHCP itself. To achieve it, locate the ``dhcp_config`` function and change the following parameters based on your scenario.
+### DHCP server
+
+Edit the constants at the top of `dhcp_server_main.py`:
+
+| Constant | Description |
+|---|---|
+| `CHASSIS_IP` | Chassis IP address or hostname |
+| `USERNAME` | Username used to reserve the port |
+| `PASSWORD` | Chassis password |
+| `PORT` | Port that runs the DHCP server, as `"module/port"` |
+
+Then configure the DHCP server itself in the `dhcp_config` function:
 
 ```python
 configuration = DHCPServerConfiguration()
-configuration.debug = print
+configuration.debug = lambda msg: print(msg)
 configuration.network = '192.168.0.0'
 configuration.broadcast_address = '192.168.255.255'
 configuration.subnet_mask = '255.255.0.0'
@@ -33,27 +36,24 @@ configuration.ip_address_lease_time = 600
 # configuration.domain_name_server = ["8.8.8.8", "4.2.2.4"]
 ```
 
-### Run DHCP Client
-* First, you need to configure on which chassis, module, and port you want to run the DHCP client process. To configure that locate the following global variables from the ``dhcp_client_main.py`` file and change them based on your needs.
+The server runs until it is stopped (Ctrl+C).
 
-```python
-global_chassis_addr = "10.20.1.252"
-global_chassis_pass = "xena"
-global_hostname     = "xena-dhcp-client"
-global_module_id    = 2
-global_port_id      = 5
-```
+### DHCP client
 
-* Then look for ``get_dhcp_addresses("04:F4:BF:00:00:00", 100, 3, 3000)`` function and configure it based on your scenario. This function takes four arguments.
-1. Base MAC address: For each request, it uses the first 3 bytes of the MAC address as the base(fixed) part and generates the last 3 bytes randomly.
-2. Number of Requests: The number of DHCP requests that will be sent to the DHCP server.
-3. Number of retries: For each request, how many times it should retry if no response comes from the server before the timeout happens.
-4. Timeout: How much in milliseconds it should wait for a response to consider it a failure.
+Edit the constants at the top of `dhcp_client_main.py`:
 
+| Constant | Description |
+|---|---|
+| `CHASSIS_IP` | Chassis IP address or hostname |
+| `USERNAME` | Username used to reserve the port |
+| `PASSWORD` | Chassis password |
+| `PORT` | Port that runs the DHCP clients, as `"module/port"` |
+| `BASE_MAC` | Base MAC address. For each request, the first 3 bytes are used as the fixed part and the last 3 bytes are generated randomly |
+| `NUM_REQUESTS` | Number of DHCP requests sent to the DHCP server |
+| `NUM_RETRIES` | How many times each request is retried if no response arrives before the timeout |
+| `TIMEOUT_MSEC` | How long to wait for a response, in milliseconds, before it counts as a failure |
 
-At the end, this function returns: four parameters Error code, Dictionary of [MAC Address, DhcpSession], Number of Success, Number of Failure
-For instance, the following code is an easy example that uses 04:F4:BF as the base MAC address to generate 100 DHCP requests to acquire 100 IP addresses.\
-For each request, there is a corresponding DhcpSession which contains the DHCP information including the obtained IP address, Broadcast address, Netmask address, Router address and lease timeout.  
+These are passed to `DhcpClient.get_dhcp_addresses()`, which returns four values: an error code, a dictionary of `{MAC address: DhcpSession}`, the number of successes and the number of failures. Each `DhcpSession` holds the DHCP information, including the offered IP address, broadcast address, netmask, router address and lease time. For example, with the default values the client uses `04:F4:BF` as the base MAC address and sends 100 DHCP requests to acquire 100 IP addresses:
 
 ```python
 dhcp_handler = DhcpClient(port_obj)
@@ -66,4 +66,12 @@ else:
 
 for src_mac, dhcp_session in address_dict.items():
     print(f"{src_mac} -> {dhcp_session.offered_ip_addr}")
+```
+
+## Run
+
+```bash
+pip install -r requirements.txt
+python dhcp_server_main.py
+python dhcp_client_main.py
 ```

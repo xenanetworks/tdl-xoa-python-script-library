@@ -4,21 +4,24 @@
 #
 # This script show you how to starts AN/LT and upon successful 
 # completion of LT, creates a single x ms link flap. 
-# 
-
 #
 ################################################################
 
 import asyncio
-from xoa_driver import testers, modules, ports, enums, utils
-from typing import Generator, Optional, Union, List, Dict, Any
-from xoa_driver.hlfuncs import mgmt, anlt
-from xoa_driver.lli import commands
 import logging
+import sys
+from enum import Flag
+from pathlib import Path
 
-#---------------------------
-# GLOBAL PARAMS
-#---------------------------
+from xoa_driver import enums, modules, ports, utils
+from xoa_driver.hlfuncs import mgmt
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents if (p / "xoa_common").is_dir())))
+from xoa_common import connect, setup_logging  # noqa: E402
+
+# ---------------------------
+# CONFIGURATION
+# ---------------------------
 CHASSIS_IP = "10.165.136.60"
 USERNAME = "XOA"
 TCP_PORT = 22606
@@ -37,28 +40,19 @@ async def anlt_to_trafficgen(
         port_str: str,
         tcp_port: int = 22606,
         password: str = "xena",
-        print_communication_trace: bool = False,):
+        print_communication_trace: bool = False,) -> None:
 
-    # configure basic logger
-    logging.basicConfig(
-        format="%(asctime)s  %(message)s",
-        level=logging.DEBUG,
-        handlers=[
-            logging.FileHandler(filename="anlt_to_trafficgen.log", mode="a"),
-            logging.StreamHandler()]
-        )
-    
     # Establish connection to a Xena tester using Python context manager
     # The connection will be automatically terminated when it is out of the block
-    async with testers.L23Tester(host=chassis_ip, username=username, password=password, port=tcp_port, enable_logging=print_communication_trace) as tester:
+    async with connect(chassis_ip, username, password=password, tcp_port=tcp_port, enable_logging=print_communication_trace) as tester:
 
         # Access module
         _mid = int(port_str.split("/")[0])
         _pid = int(port_str.split("/")[1])
         module_obj = tester.modules.obtain(_mid)
         if not isinstance(module_obj, modules.Z800FreyaModule):
-            logging.info(f"The module must be a Xena Z800 Freya module")
-            logging.info(f"Abort")
+            logging.info("The module must be a Xena Z800 Freya module")
+            logging.info("Abort")
             return None
 
         # Get the port
@@ -78,16 +72,16 @@ async def anlt_to_trafficgen(
         logging.info(f"Configuring AN/LT on port {port_obj.kind.module_id}/{port_obj.kind.port_id}")
         # Enable autorestart when link down or LT failed
         await port_obj.layer1.anlt.set_autorestart(restart_link_down=True, restart_lt_failure=True)
-        logging.info(f"  Enable autorestart when link down or LT failed")
+        logging.info("  Enable autorestart when link down or LT failed")
         # Disallow AN if in loopback
         await port_obj.layer1.anlt.an.set_allow_loopback(allow=True)
-        logging.info(f"  Disallow AN if in loopback")
+        logging.info("  Disallow AN if in loopback")
         # Disable Empty NP for Autoneg
         await port_obj.layer1.anlt.an.set_empty_np(enable=True)
-        logging.info(f"  Disable Empty NP for Autoneg")
+        logging.info("  Disable Empty NP for Autoneg")
         # Enable LT timeout & out-of-sync preset to IEEE
         await port_obj.layer1.anlt.lt_config.set(oos_preset=enums.FreyaOutOfSyncPreset.IEEE, timeout_mode=enums.TimeoutMode.DEFAULT)
-        logging.info(f"  Enable LT timeout & Set out-of-sync preset to IEEE")
+        logging.info("  Enable LT timeout & Set out-of-sync preset to IEEE")
         # Check port's supported technology abilities
         resp = await port_obj.layer1.anlt.an.abilities.get()
         _supported_ta = resp.tech_abilities_supported
@@ -103,7 +97,7 @@ async def anlt_to_trafficgen(
             fec_abilities=_supported_fec,
             pause_mode=_supported_pause
         )
-        logging.info(f"  Configure AUTONEG advertised technology abilities, FEC capabilities and PAUSE modes")
+        logging.info("  Configure AUTONEG advertised technology abilities, FEC capabilities and PAUSE modes")
 
         # Start AN_LT on all serdes
         await port_obj.layer1.anlt.ctrl.enable_an_lt_auto()
@@ -160,8 +154,6 @@ async def anlt_to_trafficgen(
         logging.info(f"Link flap ({_downtime_ms}ms down/{_uptime_ms}ms up) started on port {port_obj.kind.module_id}/{port_obj.kind.port_id}")
 
 
-
-
 #---------------------------
 # abort_anlt
 #---------------------------
@@ -169,7 +161,6 @@ async def abort_anlt(port_obj: ports.Z800FreyaPort):
     await port_obj.layer1.anlt.ctrl.disable_anlt()
 
 # Autoneg technology abilities enums
-from enum import Flag
 class AutonegTechAbilities(Flag):
     _800G_ETC_CR8_KR8 = 0x0000000020000000
     _400G_ETC_CR8_KR8 = 0x0000000010000000
@@ -203,20 +194,16 @@ class AutonegTechAbilities(Flag):
     _1000BASE_KX =      0x0000000000000001
 
 
-
-async def main():
-    stop_event = asyncio.Event()
-    try:
-        await anlt_to_trafficgen(
-            chassis_ip=CHASSIS_IP,
-            username=USERNAME,
-            port_str=TEST_PORT,
-            tcp_port=TCP_PORT,
-            password=PASSWORD,
-            print_communication_trace=PRINT_COMMUNICATION_TRACE
-            )
-    except KeyboardInterrupt:
-        stop_event.set()
+async def main() -> None:
+    setup_logging(log_file="anlt_to_trafficgen.log")
+    await anlt_to_trafficgen(
+        chassis_ip=CHASSIS_IP,
+        username=USERNAME,
+        port_str=TEST_PORT,
+        tcp_port=TCP_PORT,
+        password=PASSWORD,
+        print_communication_trace=PRINT_COMMUNICATION_TRACE,
+    )
 
 
 if __name__ == "__main__":
